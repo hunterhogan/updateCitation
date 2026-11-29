@@ -46,12 +46,12 @@ classifiers = [
 urls = { Donate = "https://www.patreon.com/integrated", Homepage = "https://github.com/hunterhogan/updateCitation", Repository = "https://github.com/hunterhogan/updateCitation.git" }
 scripts = { updateCitation = "updateCitation.flowControl:here" }
 dependencies = [
-  "attrs",
-  "cffconvert",
-  "packaging",
-  "pygithub",
-  "ruamel.yaml",
-  "tomli",
+  "attrs>=23.2",
+  "cffconvert>=2.0.0",
+  "packaging>=24.2",
+  "pygithub>=2.4",
+  "ruamel.yaml>=0.18.6",
+  "tomli>=2.0.1",
   "typing_extensions>= 4.0.0",
 ]
 
