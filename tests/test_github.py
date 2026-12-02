@@ -54,7 +54,7 @@ def test_updateCitationWorkflow_runsUpdateCitationAndExposesGitHubToken(
 		for dictionaryStep in workflowData["jobs"]["updateCitation"]["steps"]
 		if dictionaryStep.get("name") == "Run updateCitation"
 	)
-	assert dictionaryStepRun["env"]["GITHUB_TOKEN"] == "${{ github.token }}", (  # noqa: S105
+	assert dictionaryStepRun["env"]["GITHUB_TOKEN"] == "${{ github.token }}", (  # ruff: ignore[hardcoded-password-string]
 		f"{pathFilenameWorkflow} did not expose github.token as GITHUB_TOKEN for updateCitation."
 	)
 	assert dictionaryStepRun["run"].strip() == "pipx run updateCitation", (

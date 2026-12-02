@@ -30,12 +30,12 @@ def resetCitationNexusProtectedFields() -> None:
 
 @pytest.fixture
 def pathTmpTesting(tmp_path: Path) -> Path:
-	"""'path' means directory or folder, not file."""  # noqa: DOC201
+	"""'path' means directory or folder, not file."""
 	return tmp_path
 
 @pytest.fixture
 def pathFilenameTmpTesting(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
-	"""'filename' means file; 'pathFilename' means the full path and filename."""  # noqa: DOC201
+	"""'filename' means file; 'pathFilename' means the full path and filename."""
 	try:
 		extension = request.param
 	except AttributeError:
@@ -55,7 +55,7 @@ def pathWorkingDirectory(request: pytest.FixtureRequest, tmp_path: Path, monkeyp
 
 @pytest.fixture
 def nexusCitationTesting(request: pytest.FixtureRequest) -> CitationNexus:
-	"""Return a CitationNexus object with the specified attributes."""  # noqa: DOC201
+	"""Return a CitationNexus object with the specified attributes."""
 	try:
 		attributes: dict[str, Any] = request.param
 	except AttributeError:
@@ -82,7 +82,7 @@ Section: Pytest fixtures for testing the updateCitation package"""
 def settingsPackageTesting() -> SettingsPackage:
 	return SettingsPackage(
 		pathFilenamePackageSSOT=pathDataSamples / filename_pyprojectDOTtomlDEFAULT,
-		GITHUB_TOKEN="FAKE_TOKEN",  # noqa: S106
+		GITHUB_TOKEN="FAKE_TOKEN",  # ruff: ignore[hardcoded-password-func-arg]
 		gitUserEmail="test@example.com",
 		gitUserName="TestUserName",
 		gitCommitMessage="TestCommitMessage",
@@ -92,7 +92,7 @@ def settingsPackageTesting() -> SettingsPackage:
 Section: Standardized assert statements and failure messages"""
 
 def uniformTestFailureMessage(expected: Any, actual: Any, functionName: str, *arguments: Any, **keywordArguments: Any) -> str:
-	"""Format assertion message for any test comparison."""  # noqa: DOC201
+	"""Format assertion message for any test comparison."""
 	listArgumentComponents = [str(parameter) for parameter in arguments]
 	listKeywordComponents = [f"{key}={value}" for key, value in keywordArguments.items()]
 	joinedArguments = ', '.join(listArgumentComponents + listKeywordComponents)
@@ -103,7 +103,7 @@ def uniformTestFailureMessage(expected: Any, actual: Any, functionName: str, *ar
 
 def standardizedEqualTo(expected: Any, functionTarget: Callable[..., Any], *arguments: Any, **keywordArguments: Any) -> None:
 	"""Template for most tests to compare the actual outcome with the expected outcome, including expected errors."""
-	if type(expected) == type[Exception]:  # noqa: E721
+	if type(expected) == type[Exception]:  # ruff: ignore[type-comparison]
 		messageExpected = expected.__name__
 	else:
 		messageExpected = expected
