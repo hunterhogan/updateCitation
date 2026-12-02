@@ -64,6 +64,7 @@ References
 from __future__ import annotations
 
 from typing import Any, Literal, TypedDict
+from typing_extensions import override
 import attrs
 import operator
 import pathlib
@@ -208,7 +209,7 @@ class SettingsPackage:
 	gitUserName: str = "updateCitation"
 	gitUserEmail: str = ""
 	gitAmendFromGitHubAction: bool = True
-	# gitPushFromOtherEnvironments_why_where_NotImplemented: bool = False  # noqa: ERA001
+	# gitPushFromOtherEnvironments_why_where_NotImplemented: bool = False  # ruff: ignore[commented-out-code]
 	tomlPackageData: dict[str, Any] = attrs.field(factory=dict[str, Any])
 
 	GITHUB_TOKEN: str | None = None
@@ -488,6 +489,7 @@ class CitationNexus:
 	version: str | None = None
 
 	# NOTE the names of the existing parameters for `__setattr__` are fixed
+	@override
 	def __setattr__(self, name: str, value: Any, *, warn: bool | None = True) -> None:
 		"""Guard frozen field from modification by later metadata source.
 

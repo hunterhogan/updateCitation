@@ -223,7 +223,7 @@ def gittyUpGitAmendGitHub(truth: SettingsPackage, nexusCitation: CitationNexus, 
 			truth, nexusCitation, truth.pathFilenameCitationSSOT,
 			truth.pathFilenameCitationDOTcffRepository)
 
-	"""  # noqa: DOC501
+	"""
 	environmentIsGitHubAction: bool = bool(os.environ.get("GITHUB_ACTIONS") and os.environ.get("GITHUB_WORKFLOW"))
 	if not environmentIsGitHubAction or not nexusCitation.repository:
 		return
@@ -327,14 +327,14 @@ def getGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> Gi
 	[2] updateCitation.pypa.compareVersions
 		Internal package reference
 
-	"""  # noqa: DOC501
+	"""
 	if nexusCitation.repository:
 
 		# TODO I think my goal here is to get the information, but carry on if there is an exception. I
 		# suspect I should use contextlib instead.
-		try:  # NOTE releaseLatest.tag_name == nexusCitation.version  # noqa: PLW0717
+		try:  # NOTE releaseLatest.tag_name == nexusCitation.version  # ruff: ignore[too-many-statements-in-try-clause]
 			if not nexusCitation.version:
-				raise FREAKOUT  # noqa: TRY301
+				raise FREAKOUT  # ruff: ignore[raise-within-try]
 
 			with GitHubRepository(nexusCitation, truth) as gitHubRepository:
 				releaseLatest: GitRelease = gitHubRepository.get_latest_release()

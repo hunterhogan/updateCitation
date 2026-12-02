@@ -71,7 +71,7 @@ def getCitation(pathFilenameCitationSSOT: Path) -> dict[str, Any]:
 	# Try to converge with cffconvert when possible.
 	citationObject: cffCitation = create_citation(infile=str(pathFilenameCitationSSOT), url=None)
 # NOTE `._parse()` is `ruamel.yaml.YAML` loader
-	return citationObject._parse()  # noqa: SLF001
+	return citationObject._parse()  # ruff: ignore[private-member-access]
 
 def addCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path) -> CitationNexus:
 	"""Populate a `CitationNexus` with field from an existing CITATION.cff file.
@@ -180,8 +180,8 @@ def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, 
 	# NOTE embarrassingly hacky process to follow
 
 	# TODO format the output
-	# parameterIndent: int = 2  # noqa: ERA001
-	# parameterLineWidth: int = 60  # noqa: ERA001
+	# parameterIndent: int = 2  # ruff: ignore[commented-out-code]
+	# parameterLineWidth: int = 60  # ruff: ignore[commented-out-code]
 
 	# use `ruamel.yaml` because using the same packages and identifiers as `cffconvert` and other CFF ecosystem tools has benefits
 	yamlWorkhorse: ruamel.yaml.YAML = ruamel.yaml.YAML()
@@ -200,7 +200,7 @@ def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, 
 	def writeStream(pathFilename: Path) -> None:
 		pathFilename = Path(pathFilename)
 		pathFilename.parent.mkdir(parents=True, exist_ok=True)
-		with open(pathFilename, 'w', encoding="utf-8") as pathlibIsAStealthContextManagerThatRuamelCannotDetectAndRefusesToWorkWith:  # noqa: PTH123
+		with open(pathFilename, 'w', encoding="utf-8") as pathlibIsAStealthContextManagerThatRuamelCannotDetectAndRefusesToWorkWith:  # ruff: ignore[builtin-open]
 			yamlWorkhorse.dump(dictionaryCitation, pathlibIsAStealthContextManagerThatRuamelCannotDetectAndRefusesToWorkWith)  # pyright: ignore[reportUnknownMemberType]
 
 	# Write the validation file because I haven't figured out how to validate it as a stream yet.
