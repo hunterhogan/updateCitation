@@ -142,8 +142,8 @@ class SettingsPackage:
 		The full path to the authoritative CITATION.cff file.
 	addGitHubRelease : bool = True
 		Whether to include GitHub release metadata.
-	addPyPIrelease : bool = True
-		Whether to include PyPI release metadata.
+	addPyPIrelease : bool | None = None
+		Whether to include PyPI release metadata: `True` without asking PyPI, `None` if PyPI has the release, `False` leaves the field unchanged.
 	pathReferences : pathlib.Path = Path(pathRepository, 'citations')
 		The directory path for reference citation file.
 	projectURLTargets : set[str] = {'homepage', 'license', 'repository'}
@@ -196,7 +196,7 @@ class SettingsPackage:
 		default=attrs.Factory(operator.attrgetter('pathFilenameCitationDOTcffRepository'), takes_self=True), converter=pathlib.Path)
 
 	addGitHubRelease: bool = True
-	addPyPIrelease: bool = True
+	addPyPIrelease: bool | None = None
 
 	def _makePathReferences(self) -> pathlib.Path:
 		return pathlib.Path(self.pathRepository, 'citations')

@@ -104,8 +104,8 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 	truth = addGitHubSettings(truth)
 	if truth.addGitHubRelease:
 		nexusCitation = addGitHubRelease(nexusCitation, truth)
-	if truth.addPyPIrelease:
-		nexusCitation = addPyPIrelease(nexusCitation)
+	if truth.addPyPIrelease is not False:
+		nexusCitation = addPyPIrelease(nexusCitation, truth)
 
 	validationStatus: bool = writeCitation(nexusCitation, truth.pathFilenameCitationSSOT, truth.pathFilenameCitationDOTcffRepository)
 
