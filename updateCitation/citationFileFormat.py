@@ -29,31 +29,37 @@ References
 """
 from __future__ import annotations
 
-from cffconvert.cli.create_citation import create_citation
+from cffconvert import Citation as cffCitation
 from operator import truth
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 import attrs
+import io
+import jsonschema
+import re as regex
 import ruamel.yaml
+import warnings
 
 if TYPE_CHECKING:
-	from cffconvert import Citation as cffCitation
 	from updateCitation import CitationNexus
 
-def getCitation(pathFilenameCitationSSOT: Path) -> dict[str, Any]:
+def getCitation(pathFilenameCitationSSOT: Path, cffDASHversion: str) -> dict[str, Any]:
 	"""Parse a CITATION.cff file and return the raw dictionary.
 
 	(AI generated docstring)
 
 	You can use `getCitation` to read and parse a CITATION.cff file into a
 	raw dictionary using the `cffconvert` [1] parser. The function delegates
-	parsing to `cffconvert.cli.create_citation.create_citation` [1] and
-	`ruamel.yaml` [2] internally.
+	parsing to `cffconvert.Citation` [1] and `ruamel.yaml` [2] internally. If the
+	file has no `cff-version`, the function adds `cff-version: {cffDASHversion}`
+	before parsing, because `cffconvert` needs it to select a schema.
 
 	Parameters
 	----------
 	pathFilenameCitationSSOT : Path
 		The full path to the CITATION.cff file to parse.
+	cffDASHversion : str
+		The CFF version to assume if the file has no `cff-version`.
 
 	Returns
 	-------
@@ -69,9 +75,10 @@ def getCitation(pathFilenameCitationSSOT: Path) -> dict[str, Any]:
 
 	"""
 	# Try to converge with cffconvert when possible.
-	citationObject: cffCitation = create_citation(infile=str(pathFilenameCitationSSOT), url=None)
-# NOTE `._parse()` is `ruamel.yaml.YAML` loader
-	return citationObject._parse()  # ruff: ignore[private-member-access]
+	cffstr: str = pathFilenameCitationSSOT.read_text(encoding="utf-8")
+	if not regex.search(r'^cff-version:', cffstr, regex.MULTILINE):
+		cffstr = f'cff-version: {cffDASHversion}\n{cffstr}'
+	return cffCitation(cffstr, src=str(pathFilenameCitationSSOT)).cffobj
 
 def addCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path) -> CitationNexus:
 	"""Populate a `CitationNexus` with field from an existing CITATION.cff file.
@@ -118,7 +125,7 @@ def addCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path) ->
 		Internal package reference
 
 	"""
-	cffobj: dict[str, Any] = getCitation(pathFilenameCitationSSOT)
+	cffobj: dict[str, Any] = getCitation(pathFilenameCitationSSOT, nexusCitation.cffDASHversion)
 
 	# This step is designed to prevent deleting fields that are populated in the current CFF file,
 	# but for whatever reason do not get added to the CitationNexus object.
@@ -132,17 +139,17 @@ def addCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path) ->
 	nexusCitation.setInStone("Citation")
 	return nexusCitation
 
-def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, pathFilenameCitationDOTcffRepo: Path | None = None) -> bool:
+def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, pathFilenameCitationDOTcffRepo: Path | None = None, *, writeCitationInvalid: bool = True) -> bool:
 	"""Serialize a `CitationNexus` to a validated CITATION.cff file.
 
 	(AI generated docstring)
 
 	You can use `writeCitation` to convert a `CitationNexus` [1] object into
 	a YAML file conforming to the Citation File Format specification [2].
-	The function writes a temporary validation file, validates the file
-	using `cffconvert` [3], and if validation succeeds, writes the final
-	CITATION.cff file. The function optionally writes a second copy to a
-	different path.
+	The function validates the citation using `cffconvert` [3] and writes the
+	CITATION.cff file. If validation fails, the function emits a `UserWarning`,
+	and it writes the file only if `writeCitationInvalid` is `True`. The function
+	optionally writes a second copy to a different path.
 
 	Parameters
 	----------
@@ -152,12 +159,13 @@ def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, 
 		The full path for the primary CITATION.cff output file.
 	pathFilenameCitationDOTcffRepo : Path | None = None
 		The full path for an optional second copy of the CITATION.cff file.
+	writeCitationInvalid : bool = True
+		Whether to write the file when `cffconvert` validation fails.
 
 	Returns
 	-------
-	validationSucceeded : bool
-		`True` if `cffconvert` validation succeeds and the file is written,
-		`False` if validation fails.
+	citationWritten吗 : bool
+		`True` if the function wrote the file.
 
 	Examples
 	--------
@@ -177,8 +185,6 @@ def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, 
 		https://github.com/citation-file-format/cffconvert
 
 	"""
-	# NOTE embarrassingly hacky process to follow
-
 	# TODO format the output
 	# parameterIndent: int = 2  # ruff: ignore[commented-out-code]
 	# parameterLineWidth: int = 60  # ruff: ignore[commented-out-code]
@@ -196,24 +202,33 @@ def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, 
 	for keyName in list(dictionaryCitation.keys()):
 		dictionaryCitation[keyName.replace("DASH", "-")] = dictionaryCitation.pop(keyName)
 
-	# This function and this context manager only exist to work around the fact that `ruamel.yaml` does not support `Path` objects.
-	def writeStream(pathFilename: Path) -> None:
+	streamCitation: io.StringIO = io.StringIO()
+	yamlWorkhorse.dump(dictionaryCitation, streamCitation)  # pyright: ignore[reportUnknownMemberType]
+	cffstr: str = streamCitation.getvalue()
+
+	citationValid吗: bool = True
+	#=SIN= `try`: only a missing `title` may stop updateCitation, and `cffconvert` reports an invalid citation with `ValidationError`.
+	try:
+		cffCitation(cffstr).validate()
+	except jsonschema.ValidationError as ERRORmessage:
+		citationValid吗 = False
+		message: str = (
+			"I found that the citation does not follow the Citation File Format schema. "
+			"If `writeCitationInvalid` is `True`, I write it anyway. "
+			f"To see every problem in the written file, run `cffconvert --validate --infile {pathFilenameCitationSSOT}`. "
+			f"{writeCitationInvalid = }, {ERRORmessage.message = }"
+		)
+		warnings.warn(message, UserWarning, stacklevel=2)
+
+	def writeText(pathFilename: Path) -> None:
 		pathFilename = Path(pathFilename)
 		pathFilename.parent.mkdir(parents=True, exist_ok=True)
-		with open(pathFilename, 'w', encoding="utf-8") as pathlibIsAStealthContextManagerThatRuamelCannotDetectAndRefusesToWorkWith:  # ruff: ignore[builtin-open]
-			yamlWorkhorse.dump(dictionaryCitation, pathlibIsAStealthContextManagerThatRuamelCannotDetectAndRefusesToWorkWith)  # pyright: ignore[reportUnknownMemberType]
+		pathFilename.write_text(cffstr, encoding="utf-8")
 
-	# Write the validation file because I haven't figured out how to validate it as a stream yet.
-	pathFilenameForValidation: Path = Path(pathFilenameCitationSSOT).with_stem('validation')
-	writeStream(pathFilenameForValidation)
-	citationObject: cffCitation = create_citation(infile=str(pathFilenameForValidation), url=None)
-	pathFilenameForValidation.unlink()
-
-	# If the validation succeeds, write the CFF file and the CFF repo file.
-	if citationObject.validate() is None:
-		writeStream(pathFilenameCitationSSOT)
+	if citationValid吗 or writeCitationInvalid:
+		writeText(pathFilenameCitationSSOT)
 		if pathFilenameCitationDOTcffRepo is not None and pathFilenameCitationDOTcffRepo != pathFilenameCitationSSOT:
-			writeStream(pathFilenameCitationDOTcffRepo)
+			writeText(pathFilenameCitationDOTcffRepo)
 		return True
 
 	return False

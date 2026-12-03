@@ -107,7 +107,7 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 	if truth.addPyPIrelease is not False:
 		nexusCitation = addPyPIrelease(nexusCitation, truth)
 
-	validationStatus: bool = writeCitation(nexusCitation, truth.pathFilenameCitationSSOT, truth.pathFilenameCitationDOTcffRepository)
+	citationWritten吗: bool = writeCitation(nexusCitation, truth.pathFilenameCitationSSOT, truth.pathFilenameCitationDOTcffRepository, writeCitationInvalid=truth.writeCitationInvalid)
 
 	"""TODO remove the second push
 	TODO figure out the sha paradox
@@ -126,5 +126,5 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 
 	"""
 
-	if validationStatus and truth.gitAmendFromGitHubAction:
+	if citationWritten吗 and truth.gitAmendFromGitHubAction:
 		gittyUpGitAmendGitHub(truth, nexusCitation, truth.pathFilenameCitationSSOT, truth.pathFilenameCitationDOTcffRepository)

@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from github import GithubException
+from github.GithubRetry import GithubRetry
 from github.InputGitAuthor import InputGitAuthor
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -86,7 +87,7 @@ def GitHubClient(tokenAsStr: str | None) -> Generator[github.Github]:
 
 	"""
 	gitHubAuthToken: github.Auth.Token | None = github.Auth.Token(tokenAsStr) if tokenAsStr else None
-	gitHubClient: github.Github = github.Github(auth=gitHubAuthToken)
+	gitHubClient: github.Github = github.Github(auth=gitHubAuthToken, retry=GithubRetry(connect=0))
 	try:
 		yield gitHubClient
 	finally:
@@ -136,10 +137,11 @@ def addGitHubSettings(truth: SettingsPackage) -> SettingsPackage:
 
 	if not truth.gitUserEmail:
 		with GitHubClient(truth.GITHUB_TOKEN) as gitHubClient:
+			#=SIN= `OSError`: only a missing `title` may stop updateCitation, and PyGithub raises `requests` connection errors, which are `OSError`, when GitHub can't be reached.
 			try:
 				userGitHub: GitHubAuthenticatedUser | GitHubNamedUser = gitHubClient.get_user()
 				gitUserEmailFromGitHubUser: str | None = f"{userGitHub.id}+{userGitHub.login}@users.noreply.github.com"
-			except GithubException:
+			except (GithubException, OSError):
 				gitUserEmailFromGitHubUser = None
 
 		gitHubActor: str | None = os.environ.get("GITHUB_ACTOR")

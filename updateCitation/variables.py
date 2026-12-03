@@ -16,10 +16,6 @@ Variables
 		The default CFF specification version string.
 	CitationNexusFieldsProtected
 		The set of field name string that are frozen after their authoritative source populates them.
-	CitationNexusFieldsRequired
-		The set of field name string required by the CFF specification.
-	CitationNexusFieldsRequiredHARDCODED
-		The hardcoded set of required CFF field name string.
 	filename_pyprojectDOTtomlDEFAULT
 		The default filename for `pyproject.toml`.
 	formatDateCFF
@@ -80,12 +76,6 @@ Long term:
 cffDASHversionDefaultHARDCODED: str = '1.2.0'
 # TODO change this to dynamically load the schema default message
 messageDefaultHARDCODED: str = "Cite this software with the metadata in this file."
-# TODO dynamically load through the following:
-CitationNexusFieldsRequiredHARDCODED: set[str] = {"authors", "cffDASHversion", "message", "title"}
-"""
-from cffconvert.citation import Citation # from cffconvert.lib.citation import Citation # upcoming version 3.0.0
-cffstr = "cff-version: 1.2.0"; citationObject = Citation(cffstr); schemaDOTjson = citationObject._get_schema()
-# get "required": list of fields; # Convert '-' to 'DASH' in field names """
 
 filename_pyprojectDOTtomlDEFAULT: str = 'pyproject.toml'  # used by other processes before `SettingsPackage` is instantiated to help instantiate `SettingsPackage`
 formatDateCFF: str = "%Y-%m-%d"
@@ -156,6 +146,8 @@ class SettingsPackage:
 		The git user email for commit authorship.
 	gitAmendFromGitHubAction : bool = True
 		Whether to amend and push from a GitHub Actions environment.
+	writeCitationInvalid : bool = True
+		Whether to write the citation file when `cffconvert` finds that the citation does not follow the CFF schema.
 	tomlPackageData : dict[str, Any]
 		The parsed `[project]` table from `pyproject.toml`.
 	GITHUB_TOKEN : str | None = None
@@ -209,12 +201,12 @@ class SettingsPackage:
 	gitUserName: str = "updateCitation"
 	gitUserEmail: str = ""
 	gitAmendFromGitHubAction: bool = True
+	writeCitationInvalid: bool = True
 	# gitPushFromOtherEnvironments_why_where_NotImplemented: bool = False  # ruff: ignore[commented-out-code]
 	tomlPackageData: dict[str, Any] = attrs.field(factory=dict[str, Any])
 
 	GITHUB_TOKEN: str | None = None
 
-CitationNexusFieldsRequired: set[str] = CitationNexusFieldsRequiredHARDCODED
 CitationNexusFieldsProtected: set[str] = set()
 
 # Define type definitions for schema structures
@@ -524,13 +516,12 @@ class CitationNexus:
 		super().__setattr__(name, value)
 
 	def setInStone(self, prophet: str) -> None:
-		"""Validate required field and freeze the field owned by `prophet`.
+		"""Freeze the field owned by `prophet`.
 
 		(AI generated docstring)
 
 		You can call `setInStone` after a metadata source finishes populating its
-		field. The method verifies that every required field owned by `prophet`
-		has a non-`None` value, then adds those field name to
+		field. The method adds the field name owned by `prophet` to
 		`CitationNexusFieldsProtected` so that `__setattr__` [1] prevents later
 		modification.
 
@@ -540,11 +531,6 @@ class CitationNexus:
 			The name of the metadata source whose field to freeze. Accepted
 			value: `"Citation"`, `"GitHub"`, `"PyPA"`, `"PyPI"`,
 			`"pyprojectDOTtoml"`.
-
-		Raises
-		------
-		ValueError
-			If a required field owned by `prophet` has no value.
 
 		Examples
 		--------
@@ -571,11 +557,5 @@ class CitationNexus:
 				fieldsSSOT = {"authors", "contact", "title"}
 			case _:
 				fieldsSSOT = set()
-
-		# TODO work out the semiotics of SSOT, power, authority, then improve this message (and identifiers and your life and the world)
-		for fieldName in fieldsSSOT.intersection(CitationNexusFieldsRequired):
-			if not getattr(self, fieldName, None):
-				message: str = f"{prophet} is the authoritative source for required Citation File Format field '{fieldName}', but it did not provide a value."
-				raise ValueError(message)
 
 		CitationNexusFieldsProtected.update(fieldsSSOT)

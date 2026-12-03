@@ -151,7 +151,7 @@ def add_pyprojectDOTtoml(nexusCitation: CitationNexus, truth: SettingsPackage) -
 	def Z0Z_ImaNotValidatingNoNames(person: dict[str, str]) -> dict[str, str]:
 		cffPerson: dict[str, str] = {}
 		if person.get('name'):
-			cffPerson['given-names'], cffPerson['family-names'] = person['name'].split(' ', 1)
+			cffPerson.update(zip(('given-names', 'family-names'), person['name'].split(' ', 1), strict=False))
 		if person.get('email'):
 			cffPerson['email'] = person['email']
 		return cffPerson

@@ -29,7 +29,7 @@ References
 from __future__ import annotations
 
 from packaging.metadata import Metadata as PyPAMetadata
-from typing import Any, cast
+from typing import Any, Literal
 from updateCitation import CitationNexus, Z0Z_mappingFieldsURLFromPyPAMetadataToCFF
 import packaging
 import packaging.metadata
@@ -85,15 +85,14 @@ def compareVersions(comparand: str, comparator: str) -> int:
 	else:
 		return 3153
 
-def getPyPAMetadata(packageData: dict[str, Any]) -> PyPAMetadata:
+def getPyPAMetadata(packageData: dict[str, Any]) -> packaging.metadata.RawMetadata:
 	"""Extract and normalize PyPA metadata from a package dictionary.
 
 	This function converts a dictionary containing package information into a
-	`packaging.metadata.Metadata` [1] object. The function handles polymorphic
+	`packaging.metadata.RawMetadata` [1] dictionary. The function handles polymorphic
 	license fields per PEP 621 [2] and PEP 639 [3], normalizes URL names to
 	lowercase, and canonicalizes package names using `packaging.utils.canonicalize_name` [4].
-	The function validates the package name and raises `packaging.metadata.InvalidMetadata` [1]
-	if the name field is missing.
+	The function omits `version` when `packageData` has none, and it does not validate the values.
 
 	Parameters
 	----------
@@ -104,15 +103,15 @@ def getPyPAMetadata(packageData: dict[str, Any]) -> PyPAMetadata:
 
 	Returns
 	-------
-	metadataNormalized : PyPAMetadata
-		A `PyPAMetadata` object containing the extracted and formatted metadata. The
-		package name is canonicalized and validated.
+	metadataRaw : packaging.metadata.RawMetadata
+		A `RawMetadata` dictionary containing the extracted and formatted metadata. The
+		package name is canonicalized.
 
 	Examples
 	--------
 	Real usage from updateCitation.pypa module:
 
-		pypaMetadata: PyPAMetadata = getPyPAMetadata(tomlPackageData)
+		metadataRaw: packaging.metadata.RawMetadata = getPyPAMetadata(tomlPackageData)
 
 	Real usage from test suite:
 
@@ -157,14 +156,22 @@ def getPyPAMetadata(packageData: dict[str, Any]) -> PyPAMetadata:
 		# TODO This looks like a hardcoded value.
 		metadata_version="2.4",
 # NOTE packaging.metadata.InvalidMetadata: 'name' is a required field
-		name=packaging.utils.canonicalize_name(packageData["name"], validate=True),
+		name=packaging.utils.canonicalize_name(packageData["name"]),
 		project_urls=dictionaryProjectURLs,
-		version=cast("str", packageData.get("version")),  # pyright: ignore[reportArgumentType]
 	)
 	if not licenseExpression:
 		del metadataRaw["license_expression"]
+	if packageData.get("version"):
+		metadataRaw["version"] = packageData["version"]
 
-	return PyPAMetadata().from_raw(metadataRaw)
+	return metadataRaw
+
+def getValuePyPA(metadataRaw: packaging.metadata.RawMetadata, fieldName: Literal['keywords', 'license_expression', 'project_urls', 'version']) -> Any:
+	#=SIN= `try`: only a missing `title` may stop updateCitation, and `packaging` rejects an invalid value only when the field is read.
+	try:
+		return getattr(PyPAMetadata.from_raw(metadataRaw, validate=False), fieldName)
+	except packaging.metadata.InvalidMetadata:
+		return metadataRaw.get(fieldName)
 
 def addPyPAMetadata(nexusCitation: CitationNexus, tomlPackageData: dict[str, Any], projectURLTargets: set[str]) -> CitationNexus:
 	"""Populate a `CitationNexus` object with PyPA metadata field.
@@ -212,18 +219,22 @@ def addPyPAMetadata(nexusCitation: CitationNexus, tomlPackageData: dict[str, Any
 		https://packaging.python.org/en/latest/specifications/pyproject-toml/
 
 	"""
-	pypaMetadata: PyPAMetadata = getPyPAMetadata(tomlPackageData)
+	metadataRaw: packaging.metadata.RawMetadata = getPyPAMetadata(tomlPackageData)
 
-	if pypaMetadata.version:
-		nexusCitation.version = str(pypaMetadata.version)
-	if pypaMetadata.keywords:
-		nexusCitation.keywords = pypaMetadata.keywords
-	if pypaMetadata.license_expression:
-		nexusCitation.license = pypaMetadata.license_expression
+	version: packaging.version.Version | str | None = getValuePyPA(metadataRaw, 'version')
+	if version:
+		nexusCitation.version = str(version)
+	keywords: list[str] | None = getValuePyPA(metadataRaw, 'keywords')
+	if keywords:
+		nexusCitation.keywords = keywords
+	licenseExpression: str | None = getValuePyPA(metadataRaw, 'license_expression')
+	if licenseExpression:
+		nexusCitation.license = licenseExpression
 
-	if pypaMetadata.project_urls:
+	projectURLs: dict[str, str] | None = getValuePyPA(metadataRaw, 'project_urls')
+	if projectURLs:
 		for urlTarget in projectURLTargets:
-			url: str | None = pypaMetadata.project_urls.get(urlTarget, None)
+			url: str | None = projectURLs.get(urlTarget, None)
 			if url:
 				setattr(nexusCitation, Z0Z_mappingFieldsURLFromPyPAMetadataToCFF[urlTarget], url)
 
