@@ -14,8 +14,6 @@ Contents
 Variables
 	cffDASHversionDefaultHARDCODED
 		The default CFF specification version string.
-	CitationNexusFieldsProtected
-		The set of field name string that are frozen after their authoritative source populates them.
 	filename_pyprojectDOTtomlDEFAULT
 		The default filename for `pyproject.toml`.
 	formatDateCFF
@@ -206,8 +204,6 @@ class SettingsPackage:
 	tomlPackageData: dict[str, Any] = attrs.field(factory=dict[str, Any])
 
 	GITHUB_TOKEN: str | None = None
-
-CitationNexusFieldsProtected: set[str] = set()
 
 # Define type definitions for schema structures
 class Person(TypedDict, total=False):
@@ -479,6 +475,10 @@ class CitationNexus:
 	type: str | None = None
 	url: str | None = None
 	version: str | None = None
+	fieldsProtected: set[str] = attrs.field(init=False, eq=False, repr=False)
+
+	def __attrs_pre_init__(self) -> None:
+		super().__setattr__('fieldsProtected', set[str]())
 
 	# NOTE the names of the existing parameters for `__setattr__` are fixed
 	@override
@@ -489,7 +489,7 @@ class CitationNexus:
 
 		You can rely on `__setattr__` to enforce field protection after
 		`setInStone` [1] freezes a set of field name. When a process
-		attempts to modify a field in `CitationNexusFieldsProtected`,
+		attempts to modify a field in `fieldsProtected`,
 		`__setattr__` emits a `UserWarning` with the calling code context
 		and silently discards the assignment.
 
@@ -508,7 +508,7 @@ class CitationNexus:
 			Internal package reference
 
 		"""
-		if name in CitationNexusFieldsProtected:
+		if name in self.fieldsProtected:
 			if warn:
 				message: str = f"A process tried to change the field '{name}' after the authoritative source set the field's value.\n"
 				warnings.warn(message, UserWarning, stacklevel=2)
@@ -522,7 +522,7 @@ class CitationNexus:
 
 		You can call `setInStone` after a metadata source finishes populating its
 		field. The method adds the field name owned by `prophet` to
-		`CitationNexusFieldsProtected` so that `__setattr__` [1] prevents later
+		`fieldsProtected` so that `__setattr__` [1] prevents later
 		modification.
 
 		Parameters
@@ -558,4 +558,4 @@ class CitationNexus:
 			case _:
 				fieldsSSOT = set()
 
-		CitationNexusFieldsProtected.update(fieldsSSOT)
+		self.fieldsProtected.update(fieldsSSOT)

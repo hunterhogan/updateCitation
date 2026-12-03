@@ -50,8 +50,7 @@ from updateCitation._theTypes import GitHubReleaseData as GitHubReleaseData
 
 # isort: split
 from updateCitation.variables import (
-	CitationNexus as CitationNexus, CitationNexusFieldsProtected as CitationNexusFieldsProtected,
-	filename_pyprojectDOTtomlDEFAULT as filename_pyprojectDOTtomlDEFAULT, formatDateCFF as formatDateCFF, FREAKOUT as FREAKOUT,
+	CitationNexus as CitationNexus, filename_pyprojectDOTtomlDEFAULT as filename_pyprojectDOTtomlDEFAULT, formatDateCFF as formatDateCFF, FREAKOUT as FREAKOUT,
 	gitUserEmailFALLBACK as gitUserEmailFALLBACK, Identifier as Identifier,
 	mapNexusCitation2pyprojectDOTtoml as mapNexusCitation2pyprojectDOTtoml, SettingsPackage as SettingsPackage,
 	Z0Z_mappingFieldsURLFromPyPAMetadataToCFF as Z0Z_mappingFieldsURLFromPyPAMetadataToCFF)

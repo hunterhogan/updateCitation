@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
-from updateCitation import CitationNexus, CitationNexusFieldsProtected, filename_pyprojectDOTtomlDEFAULT, SettingsPackage
+from updateCitation import CitationNexus, filename_pyprojectDOTtomlDEFAULT, SettingsPackage
 import pytest
 import shutil
 import uuid
@@ -22,11 +22,6 @@ def setupTeardownTestSession() -> Generator[None]:
 	pathTmpRoot.mkdir(exist_ok=True)
 	yield
 	shutil.rmtree(pathTmpRoot, ignore_errors=True)
-
-@pytest.fixture(autouse=True)
-def resetCitationNexusProtectedFields() -> None:
-	"""Reset the protected fields set before each test to prevent test interference."""
-	CitationNexusFieldsProtected.clear()
 
 @pytest.fixture
 def pathTmpTesting(tmp_path: Path) -> Path:

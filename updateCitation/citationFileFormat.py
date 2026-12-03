@@ -195,8 +195,11 @@ def writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, 
 	def fieldValueIsTruthy(_Z0Z_field: Any, Z0Z_value: Any) -> bool:
 		return truth(Z0Z_value)  # empty lists and empty strings will be False
 
+	def fieldIsCitation吗(field: attrs.Attribute[Any], value: Any) -> bool:
+		return field is not attrs.fields(type(nexusCitation)).fieldsProtected and fieldValueIsTruthy(field, value)
+
 	# Convert the attrs object to a dictionary.
-	dictionaryCitation: dict[str, Any] = attrs.asdict(nexusCitation, filter=fieldValueIsTruthy)
+	dictionaryCitation: dict[str, Any] = attrs.asdict(nexusCitation, filter=fieldIsCitation吗)
 
 	# Rename the keys to match the CFF format.
 	for keyName in list(dictionaryCitation.keys()):
