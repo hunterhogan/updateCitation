@@ -114,4 +114,4 @@ def standardizedEqualTo(expected: Any, functionTarget: Callable[..., Any], *argu
 		messageActual = type(actualError).__name__
 		actual = type(actualError)
 
-	assert actual == expected, uniformTestFailureMessage(messageExpected, messageActual, functionTarget.__name__, *arguments, **keywordArguments)  # ty:ignore[unresolved-attribute]
+	assert actual == expected, uniformTestFailureMessage(messageExpected, messageActual, functionTarget.__name__, *arguments, **keywordArguments)  # ty:ignore[missing-attribute]
