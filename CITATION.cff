@@ -11,11 +11,11 @@ authors:
   email: HunterHogan@pm.me
 cff-version: 1.2.0
 commit: 563ec6c3a758005d3abe1fbb4d4cc826dd37b81a
-date-released: '2026-12-03'
+date-released: '2026-12-13'
 identifiers:
 - type: url
-  value: https://github.com/hunterhogan/updateCitation/releases/tag/0.2.4
-  description: The URL for updateCitation 0.2.4.
+  value: https://github.com/hunterhogan/updateCitation/releases/tag/0.2.5
+  description: The URL for updateCitation 0.2.5.
 keywords:
 - academic-software
 - automation
@@ -34,10 +34,10 @@ keywords:
 license: CC-BY-NC-4.0
 message: Cite this software with the metadata in this file.
 repository: https://github.com/hunterhogan/updateCitation.git
-repository-artifact: https://pypi.org/project/updatecitation/0.2.4/
+repository-artifact: https://pypi.org/project/updatecitation/0.2.5/
 repository-code: 
-  https://github.com/hunterhogan/updateCitation/releases/tag/0.2.4
+  https://github.com/hunterhogan/updateCitation/releases/tag/0.2.5
 title: updateCitation
 type: software
 url: https://github.com/hunterhogan/updateCitation
-version: 0.2.4
+version: 0.2.5
