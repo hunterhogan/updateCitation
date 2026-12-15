@@ -54,6 +54,7 @@ dependencies = [
   "tomli>=2.0.1",
   "typing_extensions>=4.4.0",
 ]
+license-files = ["LICEN[CS]E*"]
 
 [dependency-groups]
 testing = [
@@ -63,7 +64,7 @@ testing = [
 ]
 
 [build-system]
-requires = ["setuptools>=77.0.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.coverage]
