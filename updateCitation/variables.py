@@ -194,7 +194,7 @@ class ReferenceDictionary(TypedDict, total=False):
 	year: int | str
 	year_original: int | str
 
-@attrs.define()
+@attrs.define(slots=False)
 class CitationNexus:
 	abstract: str | None = None
 	authors: list[dict[str, str]] = attrs.field(factory=list[dict[str, str]])
@@ -218,19 +218,18 @@ class CitationNexus:
 	type: str | None = None
 	url: str | None = None
 	version: str | None = None
-	fieldsProtected: set[str] = attrs.field(init=False, eq=False, repr=False)
 
 	def __attrs_pre_init__(self) -> None:
 		"""Initialize field protection before attrs assigns the citation fields.
 
 		(AI generated docstring)
 		"""
-		super().__setattr__('fieldsProtected', set[str]())
+		self.fieldsProtected: set[str] = set()
 
 	# NOTE the names of the existing parameters for `__setattr__` are fixed
 	@override
 	def __setattr__(self, name: str, value: Any, *, warn: bool | None = True) -> None:
-		if name in self.fieldsProtected:
+		if name != 'fieldsProtected' and name in self.fieldsProtected:
 			if warn:
 				message: str = f"A process tried to change the field '{name}' after the authoritative source set the field's value.\n"
 				warnings.warn(message, UserWarning, stacklevel=2)
