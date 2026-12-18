@@ -1,4 +1,3 @@
-# ruff: file-ignore[undocumented-public-module, undocumented-public-function]
 from __future__ import annotations
 
 from pathlib import Path
@@ -20,8 +19,6 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 	nexusCitation = add_pyprojectDOTtoml(nexusCitation, truth)
 
 	if not nexusCitation.title:
-		# TODO learn how to change the field from `str | None` to `str` after the field is populated
-		# especially for a required field
 		message = "Package name is required."
 		raise ValueError(message)
 

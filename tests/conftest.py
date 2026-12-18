@@ -82,7 +82,7 @@ Section: Pytest fixtures for testing the updateCitation package"""
 def settingsPackageTesting() -> SettingsPackage:
 	return SettingsPackage(
 		pathFilenamePackageSSOT=pathDataSamples / filename_pyprojectDOTtomlDEFAULT,
-		GITHUB_TOKEN="FAKE_TOKEN",  # ruff: ignore[hardcoded-password-func-arg]
+		GITHUB_TOKEN="FAKE_TOKEN",  # ruff: ignore[hardcoded-password-argument]
 		gitUserEmail="test@example.com",
 		gitUserName="TestUserName",
 		gitCommitMessage="TestCommitMessage",

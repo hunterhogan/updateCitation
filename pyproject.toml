@@ -58,6 +58,7 @@ dependencies = [
 
 [dependency-groups]
 testing = [
+  "hunterMakesPy>=0.12.1",
   "pytest>=9.0",
   "pytest-cov>=2.12.1",
   "pytest-xdist>=3.0.2",
