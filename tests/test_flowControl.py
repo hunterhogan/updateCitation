@@ -1,157 +1,106 @@
 from __future__ import annotations
 
+from tests import assertEqualTo
 from typing import TYPE_CHECKING
 from updateCitation import here
+from updateCitation.citationFileFormat import getCitation
 import pytest
 
 if TYPE_CHECKING:
 	from pathlib import Path
+	from responses import RequestsMock
+	from unittest.mock import MagicMock
 
-@pytest.mark.parametrize(("pathWorkingDirectory", "expected"), [
-	pytest.param(
-		(pyprojectOffline := '[project]\nname = "packageAlpha"\nversion = "0.1.0"\nauthors = [{name = "Ada Lovelace"}]\n\n'
-			'[tool.updateCitation]\naddGitHubRelease = false\naddPyPIrelease = false\ngitAmendFromGitHubAction = false\n'
-			'gitUserEmail = "test@example.com"\n')
-		, ("CITATION.cff", "pyproject.toml")
-		, id="settingsDefault"),
-	pytest.param(
-		pyprojectOffline + 'pathFilenameCitationSSOT = "citations/CITATION.cff"\n'
-		, ("CITATION.cff", "citations", "citations/CITATION.cff", "pyproject.toml")
-		, id="citationSSOTSubdirectory"),
-	pytest.param(
-		pyprojectOffline + 'filenameCitationDOTcff = "OTHER.cff"\n'
-		, ("OTHER.cff", "pyproject.toml")
-		, id="filenameCitationOther"),
-], indirect=["pathWorkingDirectory"])
-def test_here(pathWorkingDirectory: Path, expected: tuple[str, ...]) -> None:
-	"""Expected file state comes from the README's `[tool.updateCitation]` table.
+pytestmark: pytest.MarkDecorator = pytest.mark.usefixtures('fieldsProtected')
 
-	`pathFilenameCitationSSOT` names the authoritative citation file, `filenameCitationDOTcff` names the repository-root
-	citation file, and `here` writes both, starting from a repository that has neither.
-	"""
+@pytest.mark.parametrize('pathWorkingDirectory, expected', (
+	pytest.param({}, ('CITATION.cff', 'pyproject.toml'), id='settingsDefault'),
+	pytest.param({'citationPaths': (citationSSOT := 'pathFilenameCitationSSOT = "citations/CITATION.cff"\n')}
+		, ('CITATION.cff', 'citations', 'citations/CITATION.cff', 'pyproject.toml'), id='citationSSOTSubdirectory'),
+	pytest.param({'citationPaths': (citationFilename := 'filenameCitationDOTcff = "OTHER.cff"\n')}
+		, ('OTHER.cff', 'pyproject.toml'), id='filenameCitationOther'),
+	pytest.param({'citationPaths': citationSSOT + citationFilename}
+		, ('OTHER.cff', 'citations', 'citations/CITATION.cff', 'pyproject.toml'), id='citationSSOTSubdirectory-filenameCitationOther'),
+), indirect=['pathWorkingDirectory'])
+def test_here(pathWorkingDirectory: Path, gitHubHTTP: RequestsMock, expected: tuple[str, ...]) -> None:
 	here()
-	assert {*pathWorkingDirectory.rglob("*")} == {*map(pathWorkingDirectory.joinpath, expected)}
+	assertEqualTo(set(pathWorkingDirectory.rglob('*')), set(map(pathWorkingDirectory.joinpath, expected)), here.__name__)
 
-# import os
-# from updateCitation import flowControl
-# import pathlib
-# import pytest
-# from tests.conftest import standardizedEqualTo, cffDASHversionDefaultHARDCODED, messageDefaultHARDCODED, CitationNexus, SettingsPackage, get_pyprojectDOTtoml
+@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
+def test_hereExplicitPath(pathFilenameAlternate: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+	here(pathFilename_pyprojectDOTtoml=pathFilenameAlternate)
+	assertEqualTo(getCitation(pathFilenameCFFRoot)['title'], 'packageAlpha', here.__name__, pathFilenameAlternate)
 
-# # Dummy implementations to record call order.
-# def dummy_add_pyprojectDOTtoml(nexusCitation: CitationNexus, truth: SettingsPackage) -> tuple[CitationNexus, SettingsPackage]:
-# 	callOrder.append("add_pyprojectDOTtoml")
-# 	truth = get_pyprojectDOTtoml(truth)  # Populate truth.tomlPackageData from the pyproject.toml file.
-# 	# Set required fields to avoid ValueError from setInStone.
-# 	nexusCitation.title = truth.tomlPackageData.get("name")
-# 	nexusCitation.authors = truth.tomlPackageData.get("authors", [])
-# 	# Supply a dummy contact if absent.
-# 	contactData = truth.tomlPackageData.get("contact")
-# 	if not contactData:
-# 		nexusCitation.contact = [{"name": "Dummy", "email": "dummy@example.com"}]
-# 	else:
-# 		nexusCitation.contact = contactData
-# 	return nexusCitation, truth
+@pytest.mark.parametrize('pathWorkingDirectory', ({'citationPaths': 'pathFilenameCitationSSOT = "citations/CITATION.cff"\n'},)
+	, indirect=True, ids=['citationSSOTSubdirectory'])
+@pytest.mark.parametrize('citationSources, expected', (
+	pytest.param(((citationRoot := 'citationRoot.cff'), None), 'Cite the root citation.', id='citationRoot'),
+	pytest.param((None, (citationAuthoritative := 'citationAuthoritative.cff')), 'Cite the authoritative citation.', id='citationAuthoritative'),
+	pytest.param((citationRoot, citationAuthoritative), 'Cite the authoritative citation.', id='citationsRootAndAuthoritative'),
+), indirect=['citationSources'])
+def test_herePreservesCitationMetadata(citationSources: None, pathFilenameCFFSource: Path, pathFilenameCFFRoot: Path,
+	gitHubHTTP: RequestsMock, expected: str
+) -> None:
+	here()
+	citation: dict[str, object] = getCitation(pathFilenameCFFSource)
+	assertEqualTo(getCitation(pathFilenameCFFRoot), citation, here.__name__, pathFilenameCFFRoot)
+	assertEqualTo(citation['message'], expected, here.__name__, pathFilenameCFFSource)
+	assertEqualTo(citation['repository-artifact'], 'https://zenodo.org/records/3153', here.__name__, pathFilenameCFFSource)
+	assertEqualTo(citation['title'], 'packageAlpha', here.__name__, pathFilenameCFFSource)
+	assertEqualTo(citation['version'], '0.1.0', here.__name__, pathFilenameCFFSource)
+	assertEqualTo(citation['keywords'], ['citation', 'software'], here.__name__, pathFilenameCFFSource)
 
-# def dummy_addCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT) -> CitationNexus:
-# 	callOrder.append("addCitation")
-# 	return nexusCitation
+@pytest.mark.parametrize('pathWorkingDirectory', ({'projectName': ''},)
+	, indirect=True, ids=['projectNameMissing'])
+def test_here_missingTitle(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+	with pytest.raises(ValueError, match=r"pyprojectDOTtoml.*required Citation File Format field 'title'"):
+		here()
+	assert not pathFilenameCFFRoot.exists()
 
-# def dummy_addPyPAMetadata(nexusCitation: CitationNexus, tomlPackageData: dict) -> CitationNexus:
-# 	callOrder.append("addPyPAMetadata")
-# 	return nexusCitation
+@pytest.mark.parametrize('pathWorkingDirectory', ({'addPyPIrelease': 'true'},)
+	, indirect=True, ids=['addPyPIrelease'])
+def test_hereAddsPyPIRelease(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+	here()
+	assertEqualTo(getCitation(pathFilenameCFFRoot)['repository-artifact'], 'https://pypi.org/project/packagealpha/0.1.0/'
+		, here.__name__, pathFilenameCFFRoot)
 
-# def dummy_addGitHubSettings(truth: SettingsPackage) -> SettingsPackage:
-# 	callOrder.append("addGitHubSettings")
-# 	return truth
+@pytest.mark.parametrize('pathWorkingDirectory', ({
+	'version': '1.0.0',
+	'projectURLs': '[project.urls]\nRepository = "https://github.com/owner/repo.git"\n',
+	'addGitHubRelease': 'true',
+},), indirect=True, ids=['addGitHubRelease'])
+@pytest.mark.parametrize('gitHubReleaseHTTP', ('commit', 'tag'), indirect=True)
+def test_hereAddsGitHubRelease(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubReleaseHTTP: None) -> None:
+	here()
+	citation: dict[str, object] = getCitation(pathFilenameCFFRoot)
+	assertEqualTo(citation['commit'], '0123456789abcdef0123456789abcdef01234567', here.__name__, pathFilenameCFFRoot)
+	assertEqualTo(citation['repository-code'], 'https://github.com/owner/repo/releases/tag/1.0.0', here.__name__, pathFilenameCFFRoot)
+	assertEqualTo(citation['date-released'], '2025-06-02', here.__name__, pathFilenameCFFRoot)
 
-# def dummy_addGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> CitationNexus:
-# 	callOrder.append("addGitHubRelease")
-# 	return nexusCitation
+@pytest.mark.parametrize('pathWorkingDirectory, expected', (
+	pytest.param({}, 0, id='gitAmendDisabled'),
+	pytest.param({'gitAmendFromGitHubAction': 'true'}, 1, id='gitAmendEnabled'),
+), indirect=['pathWorkingDirectory'])
+def test_hereAmendsGitHub(pathWorkingDirectory: Path, gitHubAmend: MagicMock, gitHubHTTP: RequestsMock, expected: int) -> None:
+	here()
+	assertEqualTo(gitHubAmend.call_count, expected, here.__name__)
 
-# def dummy_addPyPIrelease(nexusCitation: CitationNexus) -> CitationNexus:
-# 	callOrder.append("addPyPIrelease")
-# 	return nexusCitation
+@pytest.mark.filterwarnings('ignore:^A process tried to change the field:UserWarning')
+@pytest.mark.xfail(strict=True, raises=(AttributeError, ValueError)
+	, reason='Issue #17: the first call leaves protected fields in a global set, so the next CitationNexus lacks its required fields.')
+@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
+def test_hereRepeated(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+	here()
+	citation: dict[str, object] = getCitation(pathFilenameCFFRoot)
+	here()
+	assertEqualTo(getCitation(pathFilenameCFFRoot), citation, here.__name__)
 
-# def dummy_writeCitation(nexusCitation: CitationNexus, pathFilenameCitationSSOT, pathFilenameCitationDOTcffRepository) -> bool:
-# 	callOrder.append("writeCitation")
-# 	return True
-
-# def dummy_gittyUpGitPushGitHub(truth: SettingsPackage, nexusCitation: CitationNexus, pathFilenameCitationSSOT, pathFilenameCitationDOTcffRepository) -> bool:
-# 	callOrder.append("gittyUpGitPushGitHub")
-# 	return True
-
-# @pytest.fixture
-# def validTomlTmpFile(tmp_path: pathlib.Path) -> pathlib.Path:
-# 	pathFilename = tmp_path / "pyproject.toml"
-# 	tomlContent = """
-# [project]
-# name = "ValidTitle"
-# authors = [{name = "John Doe", email = "john@example.com"}]
-# contact = [{name = "Contact Name", email = "contact@example.com"}]
-# """
-# 	pathFilename.write_text(tomlContent)
-# 	return pathFilename
-
-# @pytest.fixture
-# def missingTitleTomlTmpFile(tmp_path: pathlib.Path) -> pathlib.Path:
-# 	pathFilename = tmp_path / "pyproject.toml"
-# 	# Missing the "name" key.
-# 	tomlContent = """
-# [project]
-# authors = [{name = "John Doe", email = "john@example.com"}]
-# contact = [{name = "Contact Name", email = "contact@example.com"}]
-# """
-# 	pathFilename.write_text(tomlContent)
-# 	return pathFilename
-
-# def restore_flowControl(monkeypatch) -> None:
-# 	# Restore original functions (if needed in further tests) by deleting our attributes.
-# 	for name in ["add_pyprojectDOTtoml", "addCitation", "addPyPAMetadata", "addGitHubRelease", "addPyPIrelease", "writeCitation"]:
-# 		if hasattr(flowControl, name):
-# 			monkeypatch.undo()
-
-# def test_here_valid(validTomlTmpFile: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-# 	global callOrder
-# 	callOrder = []  # type: list[str]
-
-# 	# Override functions in flowControl, recording call order.
-# 	monkeypatch.setattr(flowControl, "add_pyprojectDOTtoml", dummy_add_pyprojectDOTtoml)
-# 	monkeypatch.setattr(flowControl, "addCitation", dummy_addCitation)
-# 	monkeypatch.setattr(flowControl, "addPyPAMetadata", dummy_addPyPAMetadata)
-# 	monkeypatch.setattr(flowControl, "addGitHubSettings", dummy_addGitHubSettings)
-# 	monkeypatch.setattr(flowControl, "addGitHubRelease", dummy_addGitHubRelease)
-# 	monkeypatch.setattr(flowControl, "addPyPIrelease", dummy_addPyPIrelease)
-# 	monkeypatch.setattr(flowControl, "writeCitation", dummy_writeCitation)
-# 	monkeypatch.setattr(flowControl, "gittyUpGitPushGitHub", dummy_gittyUpGitPushGitHub)
-
-# 	# Call here() with our valid temporary pyproject.toml.
-# 	flowControl.here(validTomlTmpFile)
-
-# 	# Verify call order.
-# 	expectedOrder = [
-# 		"add_pyprojectDOTtoml",
-# 		"addCitation",
-# 		"addPyPAMetadata",
-# 		"addGitHubSettings",
-# 		"addGitHubRelease",
-# 		"addPyPIrelease",
-# 		"writeCitation",
-# 		"gittyUpGitPushGitHub"
-# 	]
-# 	assert callOrder == expectedOrder
-
-# def test_here_missingTitle(missingTitleTomlTmpFile: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-# 	# Override add_pyprojectDOTtoml to mimic its normal behavior so that title remains None.
-# 	def dummy_noTitle(nexusCitation: CitationNexus, truth: SettingsPackage) -> tuple[CitationNexus, SettingsPackage]:
-# 		# Do not set title.
-# 		nexusCitation.authors = truth.tomlPackageData.get("authors", [])
-# 		nexusCitation.contact = truth.tomlPackageData.get("contact", [])
-# 		# This will cause setInStone to raise ValueError.
-# 		nexusCitation.setInStone("pyprojectDOTtoml")
-# 		return nexusCitation, truth
-
-# 	monkeypatch.setattr(flowControl, "add_pyprojectDOTtoml", dummy_noTitle)
-
-# 	with pytest.raises(ValueError):
-# 		flowControl.here(missingTitleTomlTmpFile)
+@pytest.mark.xfail(strict=True, raises=AssertionError
+	, reason='Issue #16: field protection drops author details that pyproject.toml cannot express.')
+@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
+@pytest.mark.parametrize('citationSources', (('citationAuthorAffiliation.cff', None),), indirect=True, ids=['citationAuthorAffiliation'])
+def test_herePreservesAuthorDetails(citationSources: None, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+	here()
+	assertEqualTo(getCitation(pathFilenameCFFRoot)['authors'], [{
+		'given-names': 'Ada', 'family-names': 'Lovelace', 'affiliation': 'Analytical Engine'
+	}], here.__name__, pathFilenameCFFRoot)

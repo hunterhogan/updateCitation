@@ -1,117 +1,184 @@
-"""SSOT for Pytest."""
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any, TYPE_CHECKING
-from updateCitation import CitationNexus, CitationNexusFieldsProtected, filename_pyprojectDOTtomlDEFAULT, SettingsPackage
+from re import compile as compileRegex
+from string import Template
+from typing import TYPE_CHECKING
+from unittest.mock import create_autospec, patch
+from updateCitation import CitationNexus, filename_pyprojectDOTtomlDEFAULT, flowControl, SettingsPackage, variables
+import json
+import os
 import pytest
-import shutil
-import uuid
+import responses
 
 if TYPE_CHECKING:
-	from collections.abc import Callable, Generator
-
-# SSOT for test data paths and filenames
-pathDataSamples = Path("tests/dataSamples")
-pathFilenameCitationAlphaDOTcff = pathDataSamples / "citationAlpha.cff"
-pathTmpRoot = pathDataSamples / "tmp"
-
-@pytest.fixture(scope="session", autouse=True)
-def setupTeardownTestSession() -> Generator[None]:
-	pathDataSamples.mkdir(exist_ok=True)
-	pathTmpRoot.mkdir(exist_ok=True)
-	yield
-	shutil.rmtree(pathTmpRoot, ignore_errors=True)
-
-@pytest.fixture(autouse=True)
-def resetCitationNexusProtectedFields() -> None:
-	"""Reset the protected fields set before each test to prevent test interference."""
-	CitationNexusFieldsProtected.clear()
+	from collections.abc import Iterator
+	from pathlib import Path
+	from unittest.mock import MagicMock
 
 @pytest.fixture
-def pathTmpTesting(tmp_path: Path) -> Path:
-	"""'path' means directory or folder, not file."""
-	return tmp_path
+def fieldsProtected(monkeypatch: pytest.MonkeyPatch) -> None:
+	"""Use a fresh field-protection set for each test.
+
+	(AI generated docstring)
+	"""
+	monkeypatch.setattr(variables, 'CitationNexusFieldsProtected', set[str]())
 
 @pytest.fixture
-def pathFilenameTmpTesting(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
-	"""'filename' means file; 'pathFilename' means the full path and filename."""
-	try:
-		extension = request.param
-	except AttributeError:
-		extension = ".txt"
+def nexusCitation(fieldsProtected: None) -> CitationNexus:
+	"""Give each test its own citation and field-protection set.
 
-	uuidString = uuid.uuid4().hex
-	pathFilenameTmp = tmp_path / uuidString[0:-8] / (uuidString[-8:None] + extension)
-	pathFilenameTmp.parent.mkdir(parents=True, exist_ok=False)
-	return pathFilenameTmp
+	(AI generated docstring)
+	"""
+	return CitationNexus()
 
 @pytest.fixture
-def pathWorkingDirectory(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-	"""Return the working directory, whose only file is a `pyproject.toml` holding `request.param`."""
-	(tmp_path / filename_pyprojectDOTtomlDEFAULT).write_text(request.param, encoding="utf-8")
+def pathWorkingDirectory(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+	pathDataSamples: Path
+) -> Path:
+	"""Write the sample pyproject.toml into the test's working directory.
+
+	(AI generated docstring)
+	"""
+	settings: dict[str, str] = request.param
+	configuration: str = Template((pathDataSamples / 'pyprojectOffline.toml.template').read_text(encoding='utf-8')).substitute({
+		'projectName': 'name = "packageAlpha"',
+		'version': '0.1.0',
+		'projectURLs': '',
+		'addGitHubRelease': 'false',
+		'addPyPIrelease': 'false',
+		'gitAmendFromGitHubAction': 'false',
+		'citationPaths': '',
+	} | settings)
+	(tmp_path / filename_pyprojectDOTtomlDEFAULT).write_text(configuration, encoding='utf-8')
 	monkeypatch.chdir(tmp_path)
 	return tmp_path
 
 @pytest.fixture
-def nexusCitationTesting(request: pytest.FixtureRequest) -> CitationNexus:
-	"""Return a CitationNexus object with the specified attributes."""
-	try:
-		attributes: dict[str, Any] = request.param
-	except AttributeError:
-		attributes = {}
+def citationSources(request: pytest.FixtureRequest, pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, pathFilenameCFFSource: Path,
+	pathDataSamples: Path
+) -> None:
+	"""Write the source citation files into the test's working directory.
 
-	return CitationNexus(**attributes)
-
-@pytest.fixture
-def citationAlphaDOTcff() -> Path:
-	return pathFilenameCitationAlphaDOTcff
-
-@pytest.fixture
-def pathFilenameWorkflowUpdateCitation() -> Path:
-	return Path(".github/workflows/updateCitation.yml")
+	(AI generated docstring)
+	"""
+	citationRoot, citationSource = request.param
+	if citationRoot is not None:
+		pathFilenameCFFRoot.write_bytes((pathDataSamples / citationRoot).read_bytes())
+	if citationSource is not None:
+		pathFilenameCFFSource.parent.mkdir()
+		pathFilenameCFFSource.write_bytes((pathDataSamples / citationSource).read_bytes())
 
 @pytest.fixture
-def pathFilenameWorkflowUpdateCitationPackaged() -> Path:
-	return Path("updateCitation/updateCitation.yml")
+def pathFilenameCFFRoot(tmp_path: Path) -> Path:
+	"""Return the path for the repository-root citation.
 
-"""
-Section: Pytest fixtures for testing the updateCitation package"""
+	(AI generated docstring)
+	"""
+	return tmp_path / 'CITATION.cff'
 
 @pytest.fixture
-def settingsPackageTesting() -> SettingsPackage:
-	return SettingsPackage(
-		pathFilenamePackageSSOT=pathDataSamples / filename_pyprojectDOTtomlDEFAULT,
-		GITHUB_TOKEN="FAKE_TOKEN",  # ruff: ignore[hardcoded-password-argument]
-		gitUserEmail="test@example.com",
-		gitUserName="TestUserName",
-		gitCommitMessage="TestCommitMessage",
-	)
+def pathFilenameCFFSource(tmp_path: Path) -> Path:
+	"""Return the path for the citation in the citations directory.
 
-"""
-Section: Standardized assert statements and failure messages"""
+	(AI generated docstring)
+	"""
+	return tmp_path / 'citations' / 'CITATION.cff'
 
-def uniformTestFailureMessage(expected: Any, actual: Any, functionName: str, *arguments: Any, **keywordArguments: Any) -> str:
-	"""Format assertion message for any test comparison."""
-	listArgumentComponents = [str(parameter) for parameter in arguments]
-	listKeywordComponents = [f"{key}={value}" for key, value in keywordArguments.items()]
-	joinedArguments = ', '.join(listArgumentComponents + listKeywordComponents)
+@pytest.fixture
+def pathDataSamples(pytestconfig: pytest.Config) -> Path:
+	"""Return the directory containing the checked-in input files.
 
-	return (f"\nTesting: `{functionName}({joinedArguments})`\n"
-			f"Expected: {expected}\n"
-			f"Got: {actual}")
+	(AI generated docstring)
+	"""
+	return pytestconfig.rootpath / 'tests' / 'dataSamples'
 
-def standardizedEqualTo(expected: Any, functionTarget: Callable[..., Any], *arguments: Any, **keywordArguments: Any) -> None:
-	"""Template for most tests to compare the actual outcome with the expected outcome, including expected errors."""
-	if type(expected) == type[Exception]:  # ruff: ignore[type-comparison]
-		messageExpected = expected.__name__
+@pytest.fixture
+def pathFilenameCFFAlpha(pathDataSamples: Path) -> Path:
+	"""Return the path of the read-only mapFolding citation sample.
+
+	(AI generated docstring)
+	"""
+	return pathDataSamples / 'citationAlpha.cff'
+
+@pytest.fixture
+def pathFilenamePackage(tmp_path: Path) -> Path:
+	"""Return the path for a project file in the test's temporary directory.
+
+	(AI generated docstring)
+	"""
+	return tmp_path / filename_pyprojectDOTtomlDEFAULT
+
+@pytest.fixture
+def pathFilenameAlternate(pathWorkingDirectory: Path, pathFilenamePackage: Path) -> Path:
+	"""Move the project configuration to the filename passed to the entrypoint.
+
+	(AI generated docstring)
+	"""
+	return pathFilenamePackage.rename(pathWorkingDirectory / 'package.toml')
+
+@pytest.fixture
+def truth(pathFilenamePackage: Path) -> SettingsPackage:
+	"""Give each test its own settings with Git email already configured.
+
+	(AI generated docstring)
+	"""
+	return SettingsPackage(pathFilenamePackageSSOT=pathFilenamePackage, gitUserEmail='test@example.com')
+
+@pytest.fixture
+def gitHubEnvironment(request: pytest.FixtureRequest, gitHubHTTP: responses.RequestsMock) -> Iterator[None]:
+	"""Set the GitHub environment variables supplied by a test.
+
+	(AI generated docstring)
+	"""
+	with patch.dict(os.environ, request.param):
+		yield
+
+@pytest.fixture
+def gitHubHTTP(monkeypatch: pytest.MonkeyPatch) -> Iterator[responses.RequestsMock]:
+	"""Give each test an HTTP transport that serves only its registered responses.
+
+	(AI generated docstring)
+	"""
+	monkeypatch.delenv('GITHUB_TOKEN', raising=False)
+	monkeypatch.delenv('GH_TOKEN', raising=False)
+	monkeypatch.delenv('GITHUB_ACTOR', raising=False)
+	with responses.RequestsMock() as transport:
+		yield transport
+
+@pytest.fixture
+def gitHubReleaseHTTP(request: pytest.FixtureRequest, gitHubHTTP: responses.RequestsMock, pathDataSamples: Path) -> None:
+	"""Serve a release whose Git ref points to a commit or an annotated tag.
+
+	(AI generated docstring)
+	"""
+	tag: str = request.param
+	patternRepository: str = r'^https://api\.github\.com(?::443)?/repos/owner/repo'
+	shaCommit: str = '0123456789abcdef0123456789abcdef01234567'
+	gitHubHTTP.get(compileRegex(f'{patternRepository}$')
+		, json={'full_name': 'owner/repo', 'url': 'https://api.github.com/repos/owner/repo'})
+	gitHubHTTP.get(compileRegex(f'{patternRepository}/releases/latest$')
+		, json=json.loads((pathDataSamples / 'releaseGitHub.json').read_text(encoding='utf-8')))
+	if tag == 'tag':
+		sha: str = '876543210fedcba9876543210fedcba9876543210'
+		gitHubHTTP.get(compileRegex(f'{patternRepository}/git/tags/{sha}$'), json={'object': {'type': 'commit', 'sha': shaCommit}})
 	else:
-		messageExpected = expected
+		sha = shaCommit
+	gitHubHTTP.get(compileRegex(rf'{patternRepository}/git/refs?/tags/1\.0\.0$'), json={'object': {'type': tag, 'sha': sha}})
 
-	try:
-		messageActual = actual = functionTarget(*arguments, **keywordArguments)
-	except Exception as actualError:
-		messageActual = type(actualError).__name__
-		actual = type(actualError)
+@pytest.fixture
+def gitHubAmend(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+	"""Record when the entrypoint hands its citation files to the GitHub amend step.
 
-	assert actual == expected, uniformTestFailureMessage(messageExpected, messageActual, functionTarget.__name__, *arguments, **keywordArguments)  # ty:ignore[missing-attribute]
+	(AI generated docstring)
+	"""
+	amend: MagicMock = create_autospec(flowControl.gittyUpGitAmendGitHub)
+	monkeypatch.setattr(flowControl, 'gittyUpGitAmendGitHub', amend)
+	return amend
+
+@pytest.fixture
+def pathFilenameWorkflow(pytestconfig: pytest.Config) -> Path:
+	"""Return the checked-in GitHub Actions workflow.
+
+	(AI generated docstring)
+	"""
+	return pytestconfig.rootpath / '.github' / 'workflows' / 'updateCitation.yml'

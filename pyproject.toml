@@ -58,10 +58,11 @@ dependencies = [
 
 [dependency-groups]
 testing = [
-  "hunterMakesPy>=0.12.1",
+  "hunterMakesPy>=0.12.1; python_version >= '3.12'",
   "pytest>=9.0",
   "pytest-cov>=2.12.1",
   "pytest-xdist>=3.0.2",
+  "responses>=0.25.0",
 ]
 
 [build-system]
@@ -69,7 +70,7 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.coverage]
-report = { exclude_lines = [
+report = { exclude_also = [
   "if TYPE_CHECKING:",
   "if __name__ == \"__main__\":",
 ], ignore_errors = false }
@@ -78,7 +79,7 @@ run = { branch = true, concurrency = [
 ], data_file = "tests/coverage/.coverage", omit = [
   "tests/*",
 ], parallel = true, source = [
-  ".",
+  "updateCitation",
 ] }
 xml = { output = "tests/coverage/coverage.xml" }
 
@@ -122,7 +123,11 @@ unnecessary-type-conversion = false
 
 [tool.pytest]
 addopts = ["--color=auto", "-n 4"]
+empty_parameter_set_mark = "fail_at_collect"
+filterwarnings = ["error"]
 log_auto_indent = "On"
+minversion = "9.0"
+strict = true
 testpaths = ["tests"]
 
 # === DO_NOT_EDIT: path-sync hunterhogan ===

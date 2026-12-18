@@ -1,0 +1,13 @@
+[project]
+$projectName
+version = "$version"
+authors = [{ name = "Ada Lovelace" }]
+keywords = ["citation", "software"]
+
+$projectURLs
+[tool.updateCitation]
+addGitHubRelease = $addGitHubRelease
+addPyPIrelease = $addPyPIrelease
+gitAmendFromGitHubAction = $gitAmendFromGitHubAction
+gitUserEmail = "test@example.com"
+$citationPaths
