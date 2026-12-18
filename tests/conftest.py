@@ -4,7 +4,7 @@ from re import compile as compileRegex
 from string import Template
 from typing import TYPE_CHECKING
 from unittest.mock import create_autospec, patch
-from updateCitation import CitationNexus, filename_pyprojectDOTtomlDEFAULT, flowControl, SettingsPackage, variables
+from updateCitation import CitationNexus, filename_pyprojectDOTtomlDEFAULT, flowControl, SettingsPackage
 import json
 import os
 import pytest
@@ -16,15 +16,7 @@ if TYPE_CHECKING:
 	from unittest.mock import MagicMock
 
 @pytest.fixture
-def fieldsProtected(monkeypatch: pytest.MonkeyPatch) -> None:
-	"""Use a fresh field-protection set for each test.
-
-	(AI generated docstring)
-	"""
-	monkeypatch.setattr(variables, 'CitationNexusFieldsProtected', set[str]())
-
-@pytest.fixture
-def nexusCitation(fieldsProtected: None) -> CitationNexus:
+def nexusCitation() -> CitationNexus:
 	"""Give each test its own citation and field-protection set.
 
 	(AI generated docstring)

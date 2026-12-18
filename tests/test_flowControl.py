@@ -12,8 +12,6 @@ if TYPE_CHECKING:
 	from responses import RequestsMock
 	from unittest.mock import MagicMock
 
-pytestmark: pytest.MarkDecorator = pytest.mark.usefixtures('fieldsProtected')
-
 @pytest.mark.parametrize('pathWorkingDirectory, expected', (
 	pytest.param({}, ('CITATION.cff', 'pyproject.toml'), id='settingsDefault'),
 	pytest.param({'citationPaths': (citationSSOT := 'pathFilenameCitationSSOT = "citations/CITATION.cff"\n')}
@@ -96,16 +94,7 @@ def test_hereAmendsGitHub(pathWorkingDirectory: Path, gitHubAmend: MagicMock, gi
 	here()
 	assertEqualTo(gitHubAmend.call_args_list, expected, here.__name__)
 
-@pytest.mark.parametrize('pathWorkingDirectory', (
-	pytest.param({}, id='packageAlpha', marks=(
-		pytest.mark.filterwarnings('ignore:^A process tried to change the field:UserWarning'),
-		pytest.mark.xfail(
-			strict=True
-			, raises=pytest.RaisesExc(ValueError, match=r"^pyprojectDOTtoml.*required Citation File Format field '(authors|title)'")
-			, reason='Issue #17: the protected fields from the first call prevent initialization of the second citation.'
-		),
-	)),
-), indirect=True)
+@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
 def test_hereRepeated(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
 	here()
 	citation: dict[str, object] = getCitation(pathFilenameCFFRoot)
