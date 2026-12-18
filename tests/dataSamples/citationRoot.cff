@@ -1,0 +1,6 @@
+cff-version: 1.2.0
+message: Cite the root citation.
+title: Old package title
+version: 0.0.1
+keywords: [old]
+repository-artifact: https://zenodo.org/records/3153

@@ -1,134 +1,110 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from functools import partial
+from itertools import compress
+from operator import eq, methodcaller
 from ruamel.yaml import YAML
-from tests.conftest import standardizedEqualTo
-from typing import Any, TYPE_CHECKING
-from unittest.mock import MagicMock, patch
-from updateCitation import addGitHubRelease, addGitHubSettings, CitationNexus, SettingsPackage
+from tests import assertEqualTo
+from typing import TYPE_CHECKING
+from updateCitation import addGitHubRelease, addGitHubSettings
 from updateCitation.github import getGitHubRelease
 import pytest
 
 if TYPE_CHECKING:
 	from pathlib import Path
+	from responses import RequestsMock
+	from updateCitation import CitationNexus, GitHubReleaseData, SettingsPackage
 
-def test_addGitHubSettings_preservesGitUserEmail(settingsPackageTesting: SettingsPackage) -> None:
-	emailBefore = settingsPackageTesting.gitUserEmail
-	updatedPackage = addGitHubSettings(settingsPackageTesting)
-	assert updatedPackage.gitUserEmail == emailBefore, (
-		f"Expected email to remain {emailBefore}, "
-		f"but got {updatedPackage.gitUserEmail}"
-	)
-
-@pytest.mark.parametrize("environmentVariableName, tokenExpected", [
-	("GITHUB_TOKEN", "tokenFibonacci13"),
-])
-def test_addGitHubSettings_readsGitHubTokenEnvironment(
-	environmentVariableName: str,
-	tokenExpected: str,
-	monkeypatch: pytest.MonkeyPatch,
-	settingsPackageTesting: SettingsPackage,
+@pytest.mark.parametrize('gitHubEnvironment, token, expected', (
+	pytest.param({'GITHUB_TOKEN': 'github', 'GH_TOKEN': 'gh'}, 'configured', 'configured', id='configuredToken'),
+	pytest.param({'GITHUB_TOKEN': 'github', 'GH_TOKEN': 'gh'}, None, 'github', id='GITHUB_TOKEN'),
+	pytest.param({'GH_TOKEN': 'gh'}, None, 'gh', id='GH_TOKEN'),
+	pytest.param({}, None, None, id='tokenAbsent'),
+), indirect=['gitHubEnvironment'])
+def test_addGitHubSettings_readsGitHubTokenEnvironment(gitHubEnvironment: None, gitHubHTTP: RequestsMock,
+	truth: SettingsPackage, token: str | None, expected: str | None
 ) -> None:
-	settingsPackageTesting.GITHUB_TOKEN = None
-	monkeypatch.setenv(environmentVariableName, tokenExpected)
-	updatedPackage = addGitHubSettings(settingsPackageTesting)
-	assert updatedPackage.GITHUB_TOKEN == tokenExpected, (
-		f"addGitHubSettings returned {updatedPackage.GITHUB_TOKEN}, expected {tokenExpected} "
-		f"from {environmentVariableName}."
-	)
+	truth.GITHUB_TOKEN = token
+	settings: SettingsPackage = addGitHubSettings(truth)
+	assert settings is truth
+	assertEqualTo(settings.GITHUB_TOKEN, expected, addGitHubSettings.__name__, token)
+	assertEqualTo(settings.gitUserEmail, 'test@example.com', addGitHubSettings.__name__, token)
 
-@pytest.mark.parametrize("pathFilenameWorkflowFixtureName", [
-	"pathFilenameWorkflowUpdateCitation",
-	"pathFilenameWorkflowUpdateCitationPackaged",
-])
-def test_updateCitationWorkflow_runsUpdateCitationAndExposesGitHubToken(
-	pathFilenameWorkflowFixtureName: str,
-	request: pytest.FixtureRequest,
-) -> None:
-	pathFilenameWorkflow: Path = request.getfixturevalue(pathFilenameWorkflowFixtureName)
-	if not pathFilenameWorkflow.exists():
-		pytest.skip(f"{pathFilenameWorkflow} is not present in this checkout.")
+@pytest.mark.parametrize('gitHubUserHTTP, gitHubEnvironment, expected', (
+	pytest.param(
+		(userAuthenticated := (200, {'id': 3153, 'login': 'authenticatedAuthor'}))
+		, {'GITHUB_TOKEN': 'github', 'GITHUB_ACTOR': 'citationAuthor'}
+		, (emailAuthenticated := '3153+authenticatedAuthor@users.noreply.github.com')
+		, id='authenticatedUser-githubActor'
+	),
+	pytest.param(userAuthenticated, {'GITHUB_TOKEN': 'github'}, emailAuthenticated, id='authenticatedUser-actorAbsent'),
+	pytest.param((userUnauthorized := (401, {'message': 'Requires authentication'})), {'GITHUB_ACTOR': 'citationAuthor'}
+		, 'citationAuthor@users.noreply.github.com', id='userUnauthorized-githubActor'),
+	pytest.param(userUnauthorized, {}, 'action@github.com', id='userUnauthorized-actorAbsent'),
+), indirect=['gitHubUserHTTP', 'gitHubEnvironment'])
+def test_addGitHubSettingsEmail(gitHubUserHTTP: None, gitHubEnvironment: None, truth: SettingsPackage, expected: str) -> None:
+	truth.gitUserEmail = ''
+	assertEqualTo(addGitHubSettings(truth).gitUserEmail, expected, addGitHubSettings.__name__, truth)
 
-	workflowData: dict[str, Any] = YAML(typ="safe").load(pathFilenameWorkflow.read_text(encoding="utf-8"))  # pyright: ignore[reportUnknownMemberType]
-	dictionaryStepRun: dict[str, Any] = next(
-		dictionaryStep
-		for dictionaryStep in workflowData["jobs"]["updateCitation"]["steps"]
-		if dictionaryStep.get("name") == "Run updateCitation"
-	)
-	assert dictionaryStepRun["env"]["GITHUB_TOKEN"] == "${{ github.token }}", (  # ruff: ignore[hardcoded-password-string]
-		f"{pathFilenameWorkflow} did not expose github.token as GITHUB_TOKEN for updateCitation."
-	)
-	assert dictionaryStepRun["run"].strip() == "pipx run updateCitation", (
-		f"{pathFilenameWorkflow} does not run updateCitation with pipx."
-	)
-	assert "python -m pip install ." not in dictionaryStepRun["run"], (
-		f"{pathFilenameWorkflow} installs from the local checkout instead of the reusable updateCitation package."
-	)
-	assert workflowData["permissions"]["contents"] == "write", (
-		f"{pathFilenameWorkflow} grants {workflowData['permissions']['contents']}, expected contents write."
-	)
+def test_updateCitationWorkflow(pathFilenameWorkflow: Path) -> None:
+	workflow = YAML(typ='safe').load(pathFilenameWorkflow)
+	steps = workflow['jobs']['updateCitation']['steps']
+	step = next(compress(steps, map(partial(eq, 'Run updateCitation'), map(methodcaller('get', 'name'), steps))))
+	assert step['env']['GITHUB_TOKEN'] == '${{ github.token }}'  # ruff: ignore[hardcoded-password-string]
+	assert step['run'].strip() == 'pipx run updateCitation'
+	assert workflow['permissions']['contents'] == 'write'
 
-def test_getGitHubRelease_noRepository(nexusCitationTesting: CitationNexus, settingsPackageTesting: SettingsPackage) -> None:
-	nexusCitationTesting.repository = None
-	standardizedEqualTo(None, getGitHubRelease, nexusCitationTesting, settingsPackageTesting)
+def test_getGitHubRelease_noRepository(gitHubHTTP: RequestsMock, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
+	assert getGitHubRelease(nexusCitation, truth) is None
 
-def test_addGitHubRelease_hypotheticalVersion(nexusCitationTesting: CitationNexus, settingsPackageTesting: SettingsPackage) -> None:
-	nexusCitationTesting.repository = "dummyRepo"
-	nexusCitationTesting.version = "9.9.9"
+def test_addGitHubRelease_noRepository(gitHubHTTP: RequestsMock, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
+	nexusCitation.commit = 'commitFromCitation'
+	assert addGitHubRelease(nexusCitation, truth) is nexusCitation
+	assertEqualTo(nexusCitation.commit, 'commitFromCitation', addGitHubRelease.__name__, nexusCitation, truth)
 
-	with patch('updateCitation.github.getGitHubRelease') as mockGetRelease:
-		mockGetRelease.return_value = None
-		updatedCitation = addGitHubRelease(nexusCitationTesting, settingsPackageTesting)
+markParametrizeGitHubRelease: pytest.MarkDecorator = pytest.mark.parametrize('gitHubReleaseHTTP', ('commit', 'tag'), indirect=True)
 
-	# For now, we only check that it did not throw, and returns a CitationNexus.
-	assert isinstance(updatedCitation, CitationNexus), (
-		"Expected addGitHubRelease to return a CitationNexus"
-	)
-
-@patch('updateCitation.github.GitHubRepository')
-def test_getGitHubRelease_successfulResponse(mockGitHubRepo: MagicMock, nexusCitationTesting: CitationNexus, settingsPackageTesting: SettingsPackage) -> None:
-	nexusCitationTesting.repository = "owner/repo"
-	nexusCitationTesting.version = "1.0.0"
-
-	# Mock the GitHub repository and release objects
-	mockRelease = MagicMock()
-	mockRelease.tag_name = "1.0.0"
-	mockRelease.html_url = "https://github.com/owner/repo/releases/tag/1.0.0"
-	mockRelease.published_at.strftime.return_value = "2025-06-02"
-
-	mockRepo = MagicMock()
-	mockRepo.get_latest_release.return_value = mockRelease
-
-	mockTagRef = MagicMock()
-	mockTagRef.object.sha = "abc123"
-	mockTagRef.object.type = "commit"
-	mockRepo.get_git_ref.return_value = mockTagRef
-
-	mockGitHubRepo.return_value.__enter__.return_value = mockRepo
-
-	releaseData = getGitHubRelease(nexusCitationTesting, settingsPackageTesting)
-
-	assert releaseData is not None
-	assert releaseData["commit"] == "abc123"  # pyright: ignore[reportTypedDictNotRequiredAccess]
-	assert releaseData["dateDASHreleased"] == "2025-06-02"
-	assert len(releaseData["identifiers"]) == 1
-	assert releaseData["identifiers"][0]["value"] == "https://github.com/owner/repo/releases/tag/1.0.0"  # pyright: ignore[reportTypedDictNotRequiredAccess]
-
-@patch('updateCitation.github.getGitHubRelease')
-def test_addGitHubRelease_withValidReleaseData(mockGetRelease: MagicMock, nexusCitationTesting: CitationNexus, settingsPackageTesting: SettingsPackage) -> None:
-	nexusCitationTesting.repository = "owner/repo"
-	nexusCitationTesting.version = "1.0.0"
-
-	mockReleaseData: dict[str, Any] = {
-		"commit": "abc123",
-		"dateDASHreleased": "2025-06-02",
-		"identifiers": [{"type": "url", "value": "https://github.com/owner/repo/releases/tag/1.0.0"}],
-		"repositoryDASHcode": "https://github.com/owner/repo/releases/tag/1.0.0"
+@markParametrizeGitHubRelease
+def test_getGitHubRelease_successfulResponse(gitHubReleaseHTTP: None, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
+	nexusCitation.repository = 'https://github.com/owner/repo.git'
+	nexusCitation.title = 'packageAlpha'
+	nexusCitation.version = '1.0.0'
+	urlGitHubRelease: str = 'https://github.com/owner/repo/releases/tag/1.0.0'
+	expected: GitHubReleaseData = {
+		'commit': '0123456789abcdef0123456789abcdef01234567',
+		'dateDASHreleased': '2025-06-02',
+		'identifiers': [{'type': 'url', 'value': urlGitHubRelease, 'description': 'The URL for packageAlpha 1.0.0.'}],
+		'repositoryDASHcode': urlGitHubRelease,
 	}
-	mockGetRelease.return_value = mockReleaseData
+	assertEqualTo(getGitHubRelease(nexusCitation, truth), expected, getGitHubRelease.__name__, nexusCitation, truth)
 
-	updatedCitation = addGitHubRelease(nexusCitationTesting, settingsPackageTesting)
+@markParametrizeGitHubRelease
+def test_addGitHubRelease_withValidReleaseData(gitHubReleaseHTTP: None, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
+	nexusCitation.repository = 'https://github.com/owner/repo.git'
+	nexusCitation.title = 'packageAlpha'
+	nexusCitation.version = '1.0.0'
+	assert addGitHubRelease(nexusCitation, truth) is nexusCitation
+	urlGitHubRelease: str = 'https://github.com/owner/repo/releases/tag/1.0.0'
+	assertEqualTo(nexusCitation.commit, '0123456789abcdef0123456789abcdef01234567', addGitHubRelease.__name__, nexusCitation, truth)
+	assertEqualTo(nexusCitation.dateDASHreleased, '2025-06-02', addGitHubRelease.__name__, nexusCitation, truth)
+	assertEqualTo(nexusCitation.identifiers, [{'type': 'url', 'value': urlGitHubRelease, 'description': 'The URL for packageAlpha 1.0.0.'}]
+		, addGitHubRelease.__name__, nexusCitation, truth)
+	assertEqualTo(nexusCitation.repositoryDASHcode, urlGitHubRelease, addGitHubRelease.__name__, nexusCitation, truth)
 
-	assert updatedCitation.commit == "abc123"
-	assert updatedCitation.dateDASHreleased == "2025-06-02"
-	assert updatedCitation.identifiers == mockReleaseData["identifiers"]
-	assert updatedCitation.repositoryDASHcode == "https://github.com/owner/repo/releases/tag/1.0.0"
+@markParametrizeGitHubRelease
+def test_addGitHubRelease_hypotheticalVersion(gitHubReleaseHTTP: None, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
+	nexusCitation.repository = 'https://github.com/owner/repo.git'
+	nexusCitation.title = 'packageAlpha'
+	nexusCitation.version = '9.9.9'
+	dateUTC: str = datetime.now(timezone.utc).date().isoformat()
+	assert addGitHubRelease(nexusCitation, truth) is nexusCitation
+	assert nexusCitation.dateDASHreleased in {dateUTC, datetime.now(timezone.utc).date().isoformat()}
+	assertEqualTo(nexusCitation.repositoryDASHcode, 'https://github.com/owner/repo/releases/tag/9.9.9'
+		, addGitHubRelease.__name__, nexusCitation, truth)
+
+def test_getGitHubReleaseMissingVersion(gitHubHTTP: RequestsMock, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
+	nexusCitation.repository = 'https://github.com/owner/repo.git'
+	with pytest.warns(UserWarning, match='^Failed to get GitHub release information'):
+		assert getGitHubRelease(nexusCitation, truth) is None
+	assert len(gitHubHTTP.calls) == 0
