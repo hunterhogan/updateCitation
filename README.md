@@ -3,6 +3,8 @@
 
 Automatically update `CITATION.cff` from your Python project's `pyproject.toml`, GitHub release data when enabled, and PyPI release data when enabled.
 
+`updateCitation` requires Python 3.11 or newer.
+
 This README gives `updateCitation` specific commands and settings. For the surrounding tools, follow the tool maintainers' documentation: GitHub explains how [`CITATION.cff` files appear on GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files), Git explains [Git hooks](https://git-scm.com/docs/githooks), uv explains [`uv tool`](https://docs.astral.sh/uv/guides/tools/), `pre-commit` explains [`pre-commit`](https://pre-commit.com/), and PyPA explains [`pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/).
 
 ## Quick Start
@@ -203,6 +205,11 @@ keywords = ["research-software", "citation"]
 license = "MIT"
 urls = { Homepage = "https://example.org", Repository = "https://github.com/example/project" }
 ```
+
+For `authors` and `maintainers`, entries in `pyproject.toml` determine the order and
+which names and email addresses to update. A unique match in `CITATION.cff` keeps
+its other details, such as affiliation and ORCID. Matching uses email first,
+then name when no email matches.
 
 To change `updateCitation` behavior, add `[tool.updateCitation]` to `pyproject.toml`.
 

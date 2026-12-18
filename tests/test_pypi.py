@@ -14,13 +14,11 @@ markParametrizeRelease: pytest.MarkDecorator = pytest.mark.parametrize('title, v
 	pytest.param('Citation_Package.Name', '1.0rc1', 'https://pypi.org/project/citation-package-name/1.0rc1/', id='citationPackageName'),
 ))
 
-@pytest.mark.usefixtures('fieldsProtected')
 @markParametrizeRelease
 def test_getPyPIrelease(title: str, version: str, expected: str) -> None:
 	nexusCitation: CitationNexus = CitationNexus(title=title, version=version)
 	assertEqualTo(getPyPIrelease(nexusCitation), {'repositoryDASHartifact': expected}, getPyPIrelease.__name__, nexusCitation)
 
-@pytest.mark.usefixtures('fieldsProtected')
 @markParametrizeRelease
 def test_addPyPIrelease(title: str, version: str, expected: str) -> None:
 	nexusCitation: CitationNexus = CitationNexus(title=title, version=version)
@@ -28,7 +26,6 @@ def test_addPyPIrelease(title: str, version: str, expected: str) -> None:
 	assert citation is nexusCitation
 	assertEqualTo(citation.repositoryDASHartifact, expected, addPyPIrelease.__name__, nexusCitation)
 
-@pytest.mark.usefixtures('fieldsProtected')
 @pytest.mark.parametrize('title, version, expected', (
 	pytest.param(None, '1.0.0', (messageTitle := r'Package name \(title\) is required'), id='titleMissing'),
 	pytest.param('pandas', None, r'Package version is required', id='versionMissing'),

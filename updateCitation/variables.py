@@ -79,7 +79,6 @@ class SettingsPackage:
 	GITHUB_TOKEN: str | None = None
 
 CitationNexusFieldsRequired: set[str] = CitationNexusFieldsRequiredHARDCODED
-CitationNexusFieldsProtected: set[str] = set()
 
 # Define type definitions for schema structures
 class Person(TypedDict, total=False):
@@ -219,11 +218,19 @@ class CitationNexus:
 	type: str | None = None
 	url: str | None = None
 	version: str | None = None
+	fieldsProtected: set[str] = attrs.field(init=False, eq=False, repr=False)
+
+	def __attrs_pre_init__(self) -> None:
+		"""Initialize field protection before attrs assigns the citation fields.
+
+		(AI generated docstring)
+		"""
+		super().__setattr__('fieldsProtected', set[str]())
 
 	# NOTE the names of the existing parameters for `__setattr__` are fixed
 	@override
 	def __setattr__(self, name: str, value: Any, *, warn: bool | None = True) -> None:
-		if name in CitationNexusFieldsProtected:
+		if name in self.fieldsProtected:
 			if warn:
 				message: str = f"A process tried to change the field '{name}' after the authoritative source set the field's value.\n"
 				warnings.warn(message, UserWarning, stacklevel=2)
@@ -251,4 +258,4 @@ class CitationNexus:
 				message: str = f"{prophet} is the authoritative source for required Citation File Format field '{fieldName}', but it did not provide a value."
 				raise ValueError(message)
 
-		CitationNexusFieldsProtected.update(fieldsSSOT)
+		self.fieldsProtected.update(fieldsSSOT)

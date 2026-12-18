@@ -7,4 +7,13 @@ repository-artifact: https://zenodo.org/records/3153
 authors:
 - given-names: Ada
   family-names: Lovelace
+  email: ada@example.test
   affiliation: Analytical Engine
+  orcid: https://orcid.org/0000-0002-1825-0097
+- given-names: Ada
+  family-names: Byron
+  email: byron@example.test
+contact:
+- name: Analytical Engine Society
+  email: team@example.test
+  website: https://example.test/analytical-engine

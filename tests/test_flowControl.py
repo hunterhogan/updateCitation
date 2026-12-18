@@ -12,8 +12,6 @@ if TYPE_CHECKING:
 	from responses import RequestsMock
 	from unittest.mock import MagicMock
 
-pytestmark: pytest.MarkDecorator = pytest.mark.usefixtures('fieldsProtected')
-
 @pytest.mark.parametrize('pathWorkingDirectory, expected', (
 	pytest.param({}, ('CITATION.cff', 'pyproject.toml'), id='settingsDefault'),
 	pytest.param({'citationPaths': (citationSSOT := 'pathFilenameCitationSSOT = "citations/CITATION.cff"\n')}
@@ -96,35 +94,45 @@ def test_hereAmendsGitHub(pathWorkingDirectory: Path, gitHubAmend: MagicMock, gi
 	here()
 	assertEqualTo(gitHubAmend.call_args_list, expected, here.__name__)
 
-@pytest.mark.parametrize('pathWorkingDirectory', (
-	pytest.param({}, id='packageAlpha', marks=(
-		pytest.mark.filterwarnings('ignore:^A process tried to change the field:UserWarning'),
-		pytest.mark.xfail(
-			strict=True
-			, raises=pytest.RaisesExc(ValueError, match=r"^pyprojectDOTtoml.*required Citation File Format field '(authors|title)'")
-			, reason='Issue #17: the protected fields from the first call prevent initialization of the second citation.'
-		),
-	)),
-), indirect=True)
+@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
 def test_hereRepeated(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
 	here()
 	citation: dict[str, object] = getCitation(pathFilenameCFFRoot)
 	here()
 	assertEqualTo(getCitation(pathFilenameCFFRoot), citation, here.__name__)
 
-@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
-@pytest.mark.parametrize('citationSources', (
-	pytest.param(('citationAuthorAffiliation.cff', None), id='citationAuthorAffiliation', marks=pytest.mark.xfail(
-		strict=True
-		, raises=pytest.RaisesExc(AssertionError, match=r"^here\(\) wrote None for Ada Lovelace's affiliation\.")
-		, reason='Issue #16: field protection drops author details that pyproject.toml cannot express.'
-	)),
-), indirect=True)
-def test_herePreservesAuthorDetails(citationSources: None, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+@pytest.mark.parametrize('pathWorkingDirectory, expectedFamilyName, expectedContactName', (
+	pytest.param({}, 'Lovelace', 'Analytical Engine Society', id='matchName'),
+	pytest.param(
+		"""[project]
+name = "packageAlpha"
+version = "0.1.0"
+authors = [{ name = "Ada Byron", email = "ada@example.test" }]
+maintainers = [{ name = "Analytical Engine Team", email = "team@example.test" }]
+
+[tool.updateCitation]
+addGitHubRelease = false
+addPyPIrelease = false
+gitAmendFromGitHubAction = false
+gitUserEmail = "test@example.com"
+"""
+		, 'Byron', 'Analytical Engine Team', id='matchEmail'),
+), indirect=['pathWorkingDirectory'])
+@pytest.mark.parametrize('citationSources', (('citationAuthorAffiliation.cff', None),), indirect=True, ids=['citationAuthorAffiliation'])
+def test_herePreservesAuthorDetails(citationSources: None, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock,
+	expectedFamilyName: str, expectedContactName: str
+) -> None:
 	here()
-	authors: list[dict[str, str]] = getCitation(pathFilenameCFFRoot)['authors']
-	author, = authors
-	assertEqualTo(author['given-names'], 'Ada', here.__name__)
-	assertEqualTo(author['family-names'], 'Lovelace', here.__name__)
-	affiliation: str | None = author.get('affiliation')
-	assert affiliation == 'Analytical Engine', f"here() wrote {affiliation!r} for Ada Lovelace's affiliation."
+	citation: dict[str, object] = getCitation(pathFilenameCFFRoot)
+	assertEqualTo(citation['authors'], [{
+		'given-names': 'Ada',
+		'family-names': expectedFamilyName,
+		'email': 'ada@example.test',
+		'affiliation': 'Analytical Engine',
+		'orcid': 'https://orcid.org/0000-0002-1825-0097',
+	}], here.__name__)
+	assertEqualTo(citation['contact'], [{
+		'name': expectedContactName,
+		'email': 'team@example.test',
+		'website': 'https://example.test/analytical-engine',
+	}], here.__name__)
