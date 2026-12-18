@@ -32,30 +32,40 @@ def nexusCitation(fieldsProtected: None) -> CitationNexus:
 	return CitationNexus()
 
 @pytest.fixture
-def pathWorkingDirectory(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-	pathDataSamples: Path
+def pathWorkingDirectory(
+	request: pytest.FixtureRequest
+	, tmp_path: Path
+	, monkeypatch: pytest.MonkeyPatch
+	, pathDataSamples: Path
 ) -> Path:
-	"""Write the sample pyproject.toml into the test's working directory.
+	"""Return a temporary working directory with the supplied project configuration.
 
 	(AI generated docstring)
 	"""
-	settings: dict[str, str] = request.param
-	configuration: str = Template((pathDataSamples / 'pyprojectOffline.toml.template').read_text(encoding='utf-8')).substitute({
-		'projectName': 'name = "packageAlpha"',
-		'version': '0.1.0',
-		'projectURLs': '',
-		'addGitHubRelease': 'false',
-		'addPyPIrelease': 'false',
-		'gitAmendFromGitHubAction': 'false',
-		'citationPaths': '',
-	} | settings)
+	settings: dict[str, str] | str = request.param
+	if isinstance(settings, str):
+		configuration: str = settings
+	else:
+		configuration = Template((pathDataSamples / 'pyprojectOffline.toml.template').read_text(encoding='utf-8')).substitute({
+			'projectName': 'name = "packageAlpha"',
+			'version': '0.1.0',
+			'projectURLs': '',
+			'addGitHubRelease': 'false',
+			'addPyPIrelease': 'false',
+			'gitAmendFromGitHubAction': 'false',
+			'citationPaths': '',
+		} | settings)
 	(tmp_path / filename_pyprojectDOTtomlDEFAULT).write_text(configuration, encoding='utf-8')
 	monkeypatch.chdir(tmp_path)
 	return tmp_path
 
 @pytest.fixture
-def citationSources(request: pytest.FixtureRequest, pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, pathFilenameCFFSource: Path,
-	pathDataSamples: Path
+def citationSources(
+	request: pytest.FixtureRequest
+	, pathWorkingDirectory: Path
+	, pathFilenameCFFRoot: Path
+	, pathFilenameCFFSource: Path
+	, pathDataSamples: Path
 ) -> None:
 	"""Write the source citation files into the test's working directory.
 
@@ -93,12 +103,14 @@ def pathDataSamples(pytestconfig: pytest.Config) -> Path:
 	return pytestconfig.rootpath / 'tests' / 'dataSamples'
 
 @pytest.fixture
-def pathFilenameCFFAlpha(pathDataSamples: Path) -> Path:
-	"""Return the path of the read-only mapFolding citation sample.
+def pathFilenameCFFAlpha(pathDataSamples: Path, tmp_path: Path) -> Path:
+	"""Return a temporary copy of the mapFolding citation sample.
 
 	(AI generated docstring)
 	"""
-	return pathDataSamples / 'citationAlpha.cff'
+	pathFilename: Path = tmp_path / 'citationAlpha.cff'
+	pathFilename.write_bytes((pathDataSamples / 'citationAlpha.cff').read_bytes())
+	return pathFilename
 
 @pytest.fixture
 def pathFilenamePackage(tmp_path: Path) -> Path:
@@ -130,7 +142,8 @@ def gitHubEnvironment(request: pytest.FixtureRequest, gitHubHTTP: responses.Requ
 
 	(AI generated docstring)
 	"""
-	with patch.dict(os.environ, request.param):
+	settings: dict[str, str] = request.param
+	with patch.dict(os.environ, settings):
 		yield
 
 @pytest.fixture
@@ -142,8 +155,21 @@ def gitHubHTTP(monkeypatch: pytest.MonkeyPatch) -> Iterator[responses.RequestsMo
 	monkeypatch.delenv('GITHUB_TOKEN', raising=False)
 	monkeypatch.delenv('GH_TOKEN', raising=False)
 	monkeypatch.delenv('GITHUB_ACTOR', raising=False)
+	monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+	monkeypatch.delenv('GITHUB_WORKFLOW', raising=False)
 	with responses.RequestsMock() as transport:
 		yield transport
+
+@pytest.fixture
+def gitHubUserHTTP(request: pytest.FixtureRequest, gitHubHTTP: responses.RequestsMock) -> None:
+	"""Serve the configured response for the GitHub user endpoint.
+
+	(AI generated docstring)
+	"""
+	response: tuple[int, dict[str, int | str]] | None = request.param
+	if response is not None:
+		status, user = response
+		gitHubHTTP.get(compileRegex(r'^https://api\.github\.com(?::443)?/user$'), status=status, json=user)
 
 @pytest.fixture
 def gitHubReleaseHTTP(request: pytest.FixtureRequest, gitHubHTTP: responses.RequestsMock, pathDataSamples: Path) -> None:
@@ -158,11 +184,10 @@ def gitHubReleaseHTTP(request: pytest.FixtureRequest, gitHubHTTP: responses.Requ
 		, json={'full_name': 'owner/repo', 'url': 'https://api.github.com/repos/owner/repo'})
 	gitHubHTTP.get(compileRegex(f'{patternRepository}/releases/latest$')
 		, json=json.loads((pathDataSamples / 'releaseGitHub.json').read_text(encoding='utf-8')))
+	sha: str = shaCommit
 	if tag == 'tag':
-		sha: str = '876543210fedcba9876543210fedcba9876543210'
+		sha = '876543210fedcba9876543210fedcba9876543210'
 		gitHubHTTP.get(compileRegex(f'{patternRepository}/git/tags/{sha}$'), json={'object': {'type': 'commit', 'sha': shaCommit}})
-	else:
-		sha = shaCommit
 	gitHubHTTP.get(compileRegex(rf'{patternRepository}/git/refs?/tags/1\.0\.0$'), json={'object': {'type': tag, 'sha': sha}})
 
 @pytest.fixture

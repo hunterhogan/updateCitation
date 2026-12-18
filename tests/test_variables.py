@@ -3,15 +3,14 @@ from __future__ import annotations
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
 from updateCitation import CitationNexus, SettingsPackage
-from updateCitation.variables import cffDASHversionDefaultHARDCODED, messageDefaultHARDCODED
 import pytest
 
 if TYPE_CHECKING:
 	from pathlib import Path
 
 def test_CitationNexus_requiredFields(nexusCitation: CitationNexus) -> None:
-	assertEqualTo(nexusCitation.cffDASHversion, cffDASHversionDefaultHARDCODED, CitationNexus.__name__)
-	assertEqualTo(nexusCitation.message, messageDefaultHARDCODED, CitationNexus.__name__)
+	assertEqualTo(nexusCitation.cffDASHversion, '1.2.0', CitationNexus.__name__)
+	assertEqualTo(nexusCitation.message, 'Cite this software with the metadata in this file.', CitationNexus.__name__)
 	assertEqualTo(nexusCitation.authors, [], CitationNexus.__name__)
 	assert nexusCitation.title is None
 

@@ -51,9 +51,15 @@ def test_getPyPAMetadata_validPackageData(packageData: dict[str, str | list[str]
 		, getPyPAMetadata.__name__, packageData)
 
 @pytest.mark.parametrize('projectURLTargets, expected', (
-	pytest.param({'homepage', 'license', 'repository'}, ('https://example.test', 'https://example.test/license'
-		, 'https://github.com/owner/repo'), id='allURLTargets'),
-	pytest.param({'homepage'}, ('https://example.test', None, None), id='homepage'),
+	pytest.param({'homepage', 'license', 'repository'}, (
+		(urlHomepage := 'https://example.test'), (urlLicense := 'https://example.test/license'), (urlRepository := 'https://github.com/owner/repo')
+	), id='allURLTargets'),
+	pytest.param({'homepage', 'license'}, (urlHomepage, urlLicense, None), id='homepageAndLicense'),
+	pytest.param({'homepage', 'repository'}, (urlHomepage, None, urlRepository), id='homepageAndRepository'),
+	pytest.param({'license', 'repository'}, (None, urlLicense, urlRepository), id='licenseAndRepository'),
+	pytest.param({'homepage'}, (urlHomepage, None, None), id='homepage'),
+	pytest.param({'license'}, (None, urlLicense, None), id='license'),
+	pytest.param({'repository'}, (None, None, urlRepository), id='repository'),
 	pytest.param(set[str](), (None, None, None), id='noURLTargets'),
 ))
 def test_addPyPAMetadata(nexusCitation: CitationNexus, projectURLTargets: set[str],
@@ -79,8 +85,14 @@ def test_addPyPAMetadata(nexusCitation: CitationNexus, projectURLTargets: set[st
 	pytest.param('v1.2.0', '1.2', 0, id='equivalentVersions'),
 ))
 def test_compareVersions(comparand: str, comparator: str, expected: int) -> None:
-	assertEqualTo(compareVersions(comparand, comparator), expected, compareVersions.__name__, comparand, comparator)
+	comparison: int = compareVersions(comparand, comparator)
+	assert type(comparison) is int
+	assertEqualTo(comparison, expected, compareVersions.__name__, comparand, comparator)
 
-def test_compareVersionsError() -> None:
+@pytest.mark.parametrize('comparand, comparator', (
+	pytest.param('not_a_version', '1.0', id='comparandInvalid'),
+	pytest.param('1.0', 'not_a_version', id='comparatorInvalid'),
+))
+def test_compareVersionsError(comparand: str, comparator: str) -> None:
 	with pytest.raises(InvalidVersion, match='not_a_version'):
-		compareVersions('not_a_version', '1.0')
+		compareVersions(comparand, comparator)

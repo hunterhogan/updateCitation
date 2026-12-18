@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
+from unittest.mock import ANY, call
 from updateCitation import here
 from updateCitation.citationFileFormat import getCitation
 import pytest
 
 if TYPE_CHECKING:
-	from pathlib import Path
 	from responses import RequestsMock
 	from unittest.mock import MagicMock
 
@@ -52,14 +53,20 @@ def test_herePreservesCitationMetadata(citationSources: None, pathFilenameCFFSou
 
 @pytest.mark.parametrize('pathWorkingDirectory', ({'projectName': ''},)
 	, indirect=True, ids=['projectNameMissing'])
-def test_here_missingTitle(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+def test_hereMissingTitleError(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
 	with pytest.raises(ValueError, match=r"pyprojectDOTtoml.*required Citation File Format field 'title'"):
 		here()
 	assert not pathFilenameCFFRoot.exists()
 
-@pytest.mark.parametrize('pathWorkingDirectory', ({'addPyPIrelease': 'true'},)
-	, indirect=True, ids=['addPyPIrelease'])
-def test_hereAddsPyPIRelease(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
+@pytest.mark.parametrize('pathWorkingDirectory, gitHubUserHTTP', (
+	pytest.param({'addPyPIrelease': 'true'}, None, id='addPyPIrelease'),
+	pytest.param(
+		'[project]\nname = "packageAlpha"\nversion = "0.1.0"\nauthors = [{ name = "Ada Lovelace" }]\n'
+		, (401, {'message': 'Requires authentication'})
+		, id='defaultsWithoutToolTable'
+	),
+), indirect=True)
+def test_hereAddsPyPIRelease(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubUserHTTP: None) -> None:
 	here()
 	assertEqualTo(getCitation(pathFilenameCFFRoot)['repository-artifact'], 'https://pypi.org/project/packagealpha/0.1.0/'
 		, here.__name__, pathFilenameCFFRoot)
@@ -78,29 +85,46 @@ def test_hereAddsGitHubRelease(pathWorkingDirectory: Path, pathFilenameCFFRoot: 
 	assertEqualTo(citation['date-released'], '2025-06-02', here.__name__, pathFilenameCFFRoot)
 
 @pytest.mark.parametrize('pathWorkingDirectory, expected', (
-	pytest.param({}, 0, id='gitAmendDisabled'),
-	pytest.param({'gitAmendFromGitHubAction': 'true'}, 1, id='gitAmendEnabled'),
+	pytest.param({'citationPaths': (citationSSOTAmend := 'pathFilenameCitationSSOT = "citations/CITATION.cff"\n')}
+		, [], id='gitAmendDisabled'),
+	pytest.param({'citationPaths': citationSSOTAmend, 'gitAmendFromGitHubAction': 'true'}
+		, [call(ANY, ANY, Path('citations/CITATION.cff'), Path('CITATION.cff'))], id='gitAmendEnabled'),
 ), indirect=['pathWorkingDirectory'])
-def test_hereAmendsGitHub(pathWorkingDirectory: Path, gitHubAmend: MagicMock, gitHubHTTP: RequestsMock, expected: int) -> None:
+def test_hereAmendsGitHub(pathWorkingDirectory: Path, gitHubAmend: MagicMock, gitHubHTTP: RequestsMock,
+	expected: list[tuple[object, ...]]
+) -> None:
 	here()
-	assertEqualTo(gitHubAmend.call_count, expected, here.__name__)
+	assertEqualTo(gitHubAmend.call_args_list, expected, here.__name__)
 
-@pytest.mark.filterwarnings('ignore:^A process tried to change the field:UserWarning')
-@pytest.mark.xfail(strict=True, raises=(AttributeError, ValueError)
-	, reason='Issue #17: the first call leaves protected fields in a global set, so the next CitationNexus lacks its required fields.')
-@pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
+@pytest.mark.parametrize('pathWorkingDirectory', (
+	pytest.param({}, id='packageAlpha', marks=(
+		pytest.mark.filterwarnings('ignore:^A process tried to change the field:UserWarning'),
+		pytest.mark.xfail(
+			strict=True
+			, raises=pytest.RaisesExc(ValueError, match=r"^pyprojectDOTtoml.*required Citation File Format field '(authors|title)'")
+			, reason='Issue #17: the protected fields from the first call prevent initialization of the second citation.'
+		),
+	)),
+), indirect=True)
 def test_hereRepeated(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
 	here()
 	citation: dict[str, object] = getCitation(pathFilenameCFFRoot)
 	here()
 	assertEqualTo(getCitation(pathFilenameCFFRoot), citation, here.__name__)
 
-@pytest.mark.xfail(strict=True, raises=AssertionError
-	, reason='Issue #16: field protection drops author details that pyproject.toml cannot express.')
 @pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
-@pytest.mark.parametrize('citationSources', (('citationAuthorAffiliation.cff', None),), indirect=True, ids=['citationAuthorAffiliation'])
+@pytest.mark.parametrize('citationSources', (
+	pytest.param(('citationAuthorAffiliation.cff', None), id='citationAuthorAffiliation', marks=pytest.mark.xfail(
+		strict=True
+		, raises=pytest.RaisesExc(AssertionError, match=r"^here\(\) wrote None for Ada Lovelace's affiliation\.")
+		, reason='Issue #16: field protection drops author details that pyproject.toml cannot express.'
+	)),
+), indirect=True)
 def test_herePreservesAuthorDetails(citationSources: None, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
 	here()
-	assertEqualTo(getCitation(pathFilenameCFFRoot)['authors'], [{
-		'given-names': 'Ada', 'family-names': 'Lovelace', 'affiliation': 'Analytical Engine'
-	}], here.__name__, pathFilenameCFFRoot)
+	authors: list[dict[str, str]] = getCitation(pathFilenameCFFRoot)['authors']
+	author, = authors
+	assertEqualTo(author['given-names'], 'Ada', here.__name__)
+	assertEqualTo(author['family-names'], 'Lovelace', here.__name__)
+	affiliation: str | None = author.get('affiliation')
+	assert affiliation == 'Analytical Engine', f"here() wrote {affiliation!r} for Ada Lovelace's affiliation."

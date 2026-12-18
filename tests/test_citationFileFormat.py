@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from ruamel.yaml import YAML
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation.citationFileFormat import addCitation, getCitation, writeCitation
+from updateCitation import addCitation, writeCitation
+from updateCitation.citationFileFormat import getCitation
 import pytest
 
 if TYPE_CHECKING:
@@ -39,7 +41,7 @@ def test_addCitation_fields(nexusCitation: CitationNexus, pathFilenameCFFAlpha: 
 	expected: str | list[str] | list[dict[str, str]]
 ) -> None:
 	citation: CitationNexus = addCitation(nexusCitation, pathFilenameCFFAlpha)
-	assertEqualTo(getattr(citation, fieldName), expected, addCitation.__name__, pathFilenameCFFAlpha, fieldName=fieldName)
+	assertEqualTo(getattr(citation, fieldName), expected, f'{addCitation.__name__}.{fieldName}', nexusCitation, pathFilenameCFFAlpha)
 
 def test_getCitation(pathFilenameCFFAlpha: Path) -> None:
 	citation: dict[str, object] = getCitation(pathFilenameCFFAlpha)
@@ -58,5 +60,6 @@ def test_writeCitation(pathFilenameCFFSource: Path, pathFilenameCFFRoot: Path, n
 		'authors': [{'given-names': 'Ada', 'family-names': 'Lovelace'}],
 		'date-released': '2025-06-02',
 	}
-	assertEqualTo(getCitation(pathFilenameCFFSource), expected, writeCitation.__name__, pathFilenameCFFSource)
-	assertEqualTo(getCitation(pathFilenameCFFRoot), expected, writeCitation.__name__, pathFilenameCFFRoot)
+	yaml: YAML = YAML(typ='safe')
+	assertEqualTo(yaml.load(pathFilenameCFFSource), expected, writeCitation.__name__, nexusCitation, pathFilenameCFFSource, pathFilenameCFFRoot)
+	assertEqualTo(yaml.load(pathFilenameCFFRoot), expected, writeCitation.__name__, nexusCitation, pathFilenameCFFSource, pathFilenameCFFRoot)

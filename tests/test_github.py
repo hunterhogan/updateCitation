@@ -4,11 +4,11 @@ from datetime import datetime, timezone
 from functools import partial
 from itertools import compress
 from operator import eq, methodcaller
-from re import compile as compileRegex
 from ruamel.yaml import YAML
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation.github import addGitHubRelease, addGitHubSettings, getGitHubRelease
+from updateCitation import addGitHubRelease, addGitHubSettings
+from updateCitation.github import getGitHubRelease
 import pytest
 
 if TYPE_CHECKING:
@@ -31,16 +31,23 @@ def test_addGitHubSettings_readsGitHubTokenEnvironment(gitHubEnvironment: None, 
 	assertEqualTo(settings.GITHUB_TOKEN, expected, addGitHubSettings.__name__, token)
 	assertEqualTo(settings.gitUserEmail, 'test@example.com', addGitHubSettings.__name__, token)
 
-@pytest.mark.parametrize('gitHubEnvironment, expected', (
-	pytest.param({'GITHUB_ACTOR': 'citationAuthor'}, 'citationAuthor@users.noreply.github.com', id='githubActor'),
-	pytest.param({}, 'action@github.com', id='emailFallback'),
-), indirect=['gitHubEnvironment'])
-def test_addGitHubSettingsEmail(gitHubEnvironment: None, gitHubHTTP: RequestsMock, truth: SettingsPackage, expected: str) -> None:
+@pytest.mark.parametrize('gitHubUserHTTP, gitHubEnvironment, expected', (
+	pytest.param(
+		(userAuthenticated := (200, {'id': 3153, 'login': 'authenticatedAuthor'}))
+		, {'GITHUB_TOKEN': 'github', 'GITHUB_ACTOR': 'citationAuthor'}
+		, (emailAuthenticated := '3153+authenticatedAuthor@users.noreply.github.com')
+		, id='authenticatedUser-githubActor'
+	),
+	pytest.param(userAuthenticated, {'GITHUB_TOKEN': 'github'}, emailAuthenticated, id='authenticatedUser-actorAbsent'),
+	pytest.param((userUnauthorized := (401, {'message': 'Requires authentication'})), {'GITHUB_ACTOR': 'citationAuthor'}
+		, 'citationAuthor@users.noreply.github.com', id='userUnauthorized-githubActor'),
+	pytest.param(userUnauthorized, {}, 'action@github.com', id='userUnauthorized-actorAbsent'),
+), indirect=['gitHubUserHTTP', 'gitHubEnvironment'])
+def test_addGitHubSettingsEmail(gitHubUserHTTP: None, gitHubEnvironment: None, truth: SettingsPackage, expected: str) -> None:
 	truth.gitUserEmail = ''
-	gitHubHTTP.get(compileRegex(r'^https://api\.github\.com(?::443)?/user$'), status=401, json={'message': 'Requires authentication'})
 	assertEqualTo(addGitHubSettings(truth).gitUserEmail, expected, addGitHubSettings.__name__, truth)
 
-def test_updateCitationWorkflow_runsUpdateCitationAndExposesGitHubToken(pathFilenameWorkflow: Path) -> None:
+def test_updateCitationWorkflow(pathFilenameWorkflow: Path) -> None:
 	workflow = YAML(typ='safe').load(pathFilenameWorkflow)
 	steps = workflow['jobs']['updateCitation']['steps']
 	step = next(compress(steps, map(partial(eq, 'Run updateCitation'), map(methodcaller('get', 'name'), steps))))
@@ -100,3 +107,4 @@ def test_getGitHubReleaseMissingVersion(gitHubHTTP: RequestsMock, nexusCitation:
 	nexusCitation.repository = 'https://github.com/owner/repo.git'
 	with pytest.warns(UserWarning, match='^Failed to get GitHub release information'):
 		assert getGitHubRelease(nexusCitation, truth) is None
+	assert len(gitHubHTTP.calls) == 0

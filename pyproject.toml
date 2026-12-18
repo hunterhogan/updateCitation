@@ -122,7 +122,7 @@ unnecessary-type-conversion = false
 # === OK_EDIT: path-sync hunterhogan ===
 
 [tool.pytest]
-addopts = ["--color=auto", "-n 4"]
+addopts = ["--color=auto"]
 empty_parameter_set_mark = "fail_at_collect"
 filterwarnings = ["error"]
 log_auto_indent = "On"

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation.pyprojectDOTtoml import add_pyprojectDOTtoml, getSettingsPackage
+from updateCitation import add_pyprojectDOTtoml, getSettingsPackage
 import pytest
 
 if TYPE_CHECKING:
