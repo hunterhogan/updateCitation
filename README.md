@@ -3,7 +3,12 @@
 
 Automatically update `CITATION.cff` from your Python project's `pyproject.toml`, GitHub release data when enabled, and PyPI release data when enabled.
 
-`updateCitation` requires Python 3.11 or newer.
+<!-- === DO_NOT_EDIT: path-sync badges === -->
+[![PyPI version](https://img.shields.io/pypi/v/updateCitation)](https://pypi.org/project/updateCitation/)
+[![Python requirement](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fhunterhogan%2FupdateCitation%2Fmain%2Fpyproject.toml&logo=python)](https://github.com/hunterhogan/updateCitation/blob/main/pyproject.toml)
+[![PyPI development status](https://img.shields.io/pypi/status/updateCitation)](https://pypi.org/project/updateCitation/)
+[![PyPI typing classification](https://img.shields.io/pypi/types/updateCitation)](https://pypi.org/project/updateCitation/)
+<!-- === OK_EDIT: path-sync badges === -->
 
 This README gives `updateCitation` specific commands and settings. For the surrounding tools, follow the tool maintainers' documentation: GitHub explains how [`CITATION.cff` files appear on GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files), Git explains [Git hooks](https://git-scm.com/docs/githooks), uv explains [`uv tool`](https://docs.astral.sh/uv/guides/tools/), `pre-commit` explains [`pre-commit`](https://pre-commit.com/), and PyPA explains [`pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/).
 
