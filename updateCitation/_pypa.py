@@ -1,18 +1,25 @@
 from __future__ import annotations
 
-from packaging.metadata import Metadata as PyPAMetadata
-from typing import Any, cast
-from updateCitation import CitationNexus, Z0Z_mappingFieldsURLFromPyPAMetadataToCFF
+from contextlib import suppress
+from packaging.metadata import InvalidMetadata, Metadata as PyPAMetadata
+from typing import TYPE_CHECKING
+from updateCitation._semiotics import comparandPrecedesComparator, Z0Z_mappingFieldsURLFromPyPAMetadataToCFF
+from updateCitation._theSSOT import metadataVersionPyPA
 import packaging
 import packaging.metadata
 import packaging.utils
 import packaging.version
 
+if TYPE_CHECKING:
+	from packaging.metadata import RawMetadata
+	from typing import Any
+	from updateCitation._dataBaskets import CitationNexus
+
 def compareVersions(comparand: str, comparator: str) -> int:
 	versionComparand: packaging.version.Version = packaging.version.Version(comparand)
 	versionComparator: packaging.version.Version = packaging.version.Version(comparator)
 	if versionComparand < versionComparator:
-		return -1
+		return comparandPrecedesComparator
 	elif versionComparator < versionComparand:
 		return 1
 	elif versionComparand == versionComparator:
@@ -36,35 +43,38 @@ def getPyPAMetadata(packageData: dict[str, Any]) -> PyPAMetadata:
 	elif isinstance(packageDataLicense, dict):
 		licenseExpression = packageDataLicense.get("text", "")
 
-	metadataRaw = packaging.metadata.RawMetadata(
+	metadataRaw: RawMetadata = packaging.metadata.RawMetadata(
 		keywords=packageData.get("keywords", []),
+		license=licenseExpression,
 		license_expression=licenseExpression,
-		# TODO This looks like a hardcoded value.
-		metadata_version="2.4",
+		metadata_version=metadataVersionPyPA,
 # NOTE packaging.metadata.InvalidMetadata: 'name' is a required field
-		name=packaging.utils.canonicalize_name(packageData["name"], validate=True),
+		name=packaging.utils.canonicalize_name(packageData["name"]),
 		project_urls=dictionaryProjectURLs,
-		version=cast("str", packageData.get("version")),  # pyright: ignore[reportArgumentType]
+		version=packageData.get("version", ""),
 	)
 	if not licenseExpression:
 		del metadataRaw["license_expression"]
 
-	return PyPAMetadata().from_raw(metadataRaw)
+	return PyPAMetadata().from_raw(metadataRaw, validate=False)
 
 def addPyPAMetadata(nexusCitation: CitationNexus, tomlPackageData: dict[str, Any], projectURLTargets: set[str]) -> CitationNexus:
 	pypaMetadata: PyPAMetadata = getPyPAMetadata(tomlPackageData)
 
-	if pypaMetadata.version:
-		nexusCitation.version = str(pypaMetadata.version)
-	if pypaMetadata.keywords:
+	if tomlPackageData.get("version"):
+		nexusCitation.version = packaging.utils.canonicalize_version(tomlPackageData["version"], strip_trailing_zero=False)
+	if pypaMetadata.keywords:  # ty: ignore[truthiness-test-of-none-union]
 		nexusCitation.keywords = pypaMetadata.keywords
-	if pypaMetadata.license_expression:
-		nexusCitation.license = pypaMetadata.license_expression
+	if pypaMetadata.license:  # ty: ignore[truthiness-test-of-none-union]
+		nexusCitation.license = pypaMetadata.license
+		#=SIN= `suppress`: `packaging` can only raise for a license expression that it rejects.
+		with suppress(InvalidMetadata):
+			nexusCitation.license = pypaMetadata.license_expression
 
-	if pypaMetadata.project_urls:
+	if pypaMetadata.project_urls:  # ty: ignore[truthiness-test-of-none-union]
 		for urlTarget in projectURLTargets:
 			url: str | None = pypaMetadata.project_urls.get(urlTarget, None)
-			if url:
+			if url:  # ty: ignore[truthiness-test-of-none-union]
 				setattr(nexusCitation, Z0Z_mappingFieldsURLFromPyPAMetadataToCFF[urlTarget], url)
 
 	nexusCitation.setInStone("PyPA")

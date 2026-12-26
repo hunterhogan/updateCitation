@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from tests import assertEqualTo
-from updateCitation.pypi import addPyPIrelease, getPyPIrelease
-from updateCitation.variables import CitationNexus
+from updateCitation._dataBaskets import CitationNexus
+from updateCitation._pypi import addPyPIrelease, getPyPIrelease
 import pytest
 
 markParametrizeRelease: pytest.MarkDecorator = pytest.mark.parametrize('title, version, expected', (

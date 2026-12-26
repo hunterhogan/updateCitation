@@ -4,11 +4,13 @@ from re import compile as compileRegex
 from string import Template
 from typing import TYPE_CHECKING
 from unittest.mock import create_autospec, patch
-from updateCitation import CitationNexus, filename_pyprojectDOTtomlDEFAULT, flowControl, SettingsPackage
+from updateCitation._dataBaskets import CitationNexus
+from updateCitation._theSSOT import filename_pyprojectDOTtomlDEFAULT, SettingsPackage
 import json
 import os
 import pytest
 import responses
+import updateCitation._flowControl as flowControl
 
 if TYPE_CHECKING:
 	from collections.abc import Iterator

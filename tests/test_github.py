@@ -1,20 +1,21 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from functools import partial
 from itertools import compress
 from operator import eq, methodcaller
 from ruamel.yaml import YAML
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation import addGitHubRelease, addGitHubSettings
-from updateCitation.github import getGitHubRelease
+from updateCitation._github import addGitHubRelease, addGitHubSettings, getGitHubRelease
 import pytest
 
 if TYPE_CHECKING:
 	from pathlib import Path
 	from responses import RequestsMock
-	from updateCitation import CitationNexus, GitHubReleaseData, SettingsPackage
+	from updateCitation._dataBaskets import CitationNexus
+	from updateCitation._theSSOT import SettingsPackage
+	from updateCitation._theTypes import GitHubReleaseData
 
 @pytest.mark.parametrize('gitHubEnvironment, token, expected', (
 	pytest.param({'GITHUB_TOKEN': 'github', 'GH_TOKEN': 'gh'}, 'configured', 'configured', id='configuredToken'),
@@ -97,9 +98,9 @@ def test_addGitHubRelease_hypotheticalVersion(gitHubReleaseHTTP: None, nexusCita
 	nexusCitation.repository = 'https://github.com/owner/repo.git'
 	nexusCitation.title = 'packageAlpha'
 	nexusCitation.version = '9.9.9'
-	dateUTC: str = datetime.now(timezone.utc).date().isoformat()
+	dateUTC: str = datetime.now(UTC).date().isoformat()
 	assert addGitHubRelease(nexusCitation, truth) is nexusCitation
-	assert nexusCitation.dateDASHreleased in {dateUTC, datetime.now(timezone.utc).date().isoformat()}
+	assert nexusCitation.dateDASHreleased in {dateUTC, datetime.now(UTC).date().isoformat()}
 	assertEqualTo(nexusCitation.repositoryDASHcode, 'https://github.com/owner/repo/releases/tag/9.9.9'
 		, addGitHubRelease.__name__, nexusCitation, truth)
 

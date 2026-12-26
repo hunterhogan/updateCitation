@@ -3,12 +3,12 @@ from __future__ import annotations
 from packaging.version import InvalidVersion
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation import addPyPAMetadata, CitationNexus, compareVersions
-from updateCitation.pypa import getPyPAMetadata
+from updateCitation._pypa import addPyPAMetadata, compareVersions, getPyPAMetadata
 import pytest
 
 if TYPE_CHECKING:
 	from packaging.metadata import Metadata
+	from updateCitation._dataBaskets import CitationNexus
 
 def test_getPyPAMetadata_missingName() -> None:
 	with pytest.raises(KeyError, match=r"^'name'$"):

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation import CitationNexus, SettingsPackage
+from updateCitation._dataBaskets import CitationNexus
+from updateCitation._theSSOT import SettingsPackage
 import pytest
 
 if TYPE_CHECKING:

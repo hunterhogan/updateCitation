@@ -1,3 +1,1 @@
-graft tests
-prune tests/coverage
-global-exclude __pycache__ *.py[cod]
+prune tests

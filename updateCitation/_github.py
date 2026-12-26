@@ -5,8 +5,9 @@ from github import GithubException
 from github.InputGitAuthor import InputGitAuthor
 from pathlib import Path
 from typing import TYPE_CHECKING
-from updateCitation import (
-	CitationNexus, comparandPrecedesComparator, compareVersions, formatDateCFF, FREAKOUT, gitUserEmailFALLBACK, Identifier, SettingsPackage)
+from updateCitation._pypa import compareVersions
+from updateCitation._semiotics import comparandPrecedesComparator, FREAKOUT
+from updateCitation._theSSOT import formatDateCFF, gitUserEmailFALLBACK, SettingsPackage
 import datetime
 import github
 import os
@@ -21,11 +22,15 @@ if TYPE_CHECKING:
 	from github.GitRelease import GitRelease
 	from github.NamedUser import NamedUser as GitHubNamedUser
 	from github.Repository import Repository
-	from updateCitation import GitHubReleaseData
+	from updateCitation._dataBaskets import CitationNexus
+	from updateCitation._theTypes import GitHubReleaseData, Identifier
 
 @contextmanager
 def GitHubClient(tokenAsStr: str | None) -> Generator[github.Github]:
-	gitHubAuthToken: github.Auth.Token | None = github.Auth.Token(tokenAsStr) if tokenAsStr else None
+	gitHubAuthToken: github.Auth.Token | None = None
+	if tokenAsStr:  # ty: ignore[truthiness-test-of-none-union]
+		gitHubAuthToken = github.Auth.Token(tokenAsStr)
+
 	gitHubClient: github.Github = github.Github(auth=gitHubAuthToken)
 	try:
 		yield gitHubClient
@@ -44,14 +49,17 @@ def addGitHubSettings(truth: SettingsPackage) -> SettingsPackage:
 				gitUserEmailFromGitHubUser = None
 
 		gitHubActor: str | None = os.environ.get("GITHUB_ACTOR")
-		gitUserEmailGitHubActor: str | None = f"{gitHubActor}@users.noreply.github.com" if gitHubActor else None
+		gitUserEmailGitHubActor: str | None = None
+		if gitHubActor:  # ty: ignore[truthiness-test-of-none-union]
+			gitUserEmailGitHubActor = f"{gitHubActor}@users.noreply.github.com"
+
 		truth.gitUserEmail = gitUserEmailFromGitHubUser or gitUserEmailGitHubActor or gitUserEmailFALLBACK
 
 	return truth
 
 @contextmanager
 def GitHubRepository(nexusCitation: CitationNexus, truth: SettingsPackage) -> Generator[Repository]:
-	if not nexusCitation.repository:
+	if not nexusCitation.repository:  # ty: ignore[truthiness-test-of-none-union]
 		raise FREAKOUT
 
 	with GitHubClient(truth.GITHUB_TOKEN) as gitHubClient:
@@ -60,7 +68,7 @@ def GitHubRepository(nexusCitation: CitationNexus, truth: SettingsPackage) -> Ge
 
 def gittyUpGitAmendGitHub(truth: SettingsPackage, nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, pathFilenameCitationDOTcffRepository: Path) -> None:
 	environmentIsGitHubAction: bool = bool(os.environ.get("GITHUB_ACTIONS") and os.environ.get("GITHUB_WORKFLOW"))
-	if not environmentIsGitHubAction or not nexusCitation.repository:
+	if not environmentIsGitHubAction or not nexusCitation.repository:  # ty: ignore[truthiness-test-of-none-union]
 		return
 
 	with GitHubRepository(nexusCitation, truth) as gitHubRepository:
@@ -122,60 +130,60 @@ def gittyUpGitAmendGitHub(truth: SettingsPackage, nexusCitation: CitationNexus, 
 			gitHubRepository.get_git_ref(f"heads/{branchName}").edit(gitCommitCitationFiles.sha)
 
 def getGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> GitHubReleaseData | None:
-	if nexusCitation.repository:
+	if not nexusCitation.repository:  # ty: ignore[truthiness-test-of-none-union]
+		return None
 
-		# TODO I think my goal here is to get the information, but carry on if there is an exception. I
-		# suspect I should use contextlib instead.
-		try:  # NOTE releaseLatest.tag_name == nexusCitation.version  # ruff: ignore[too-many-statements-in-try-clause]
-			if not nexusCitation.version:
-				raise FREAKOUT  # ruff: ignore[raise-within-try]
+	if not nexusCitation.version:  # ty: ignore[truthiness-test-of-none-union]
+		message: str = f"Failed to get GitHub release information. I received `{nexusCitation.version = }`, but I need a version to compare to the latest release."
+		warnings.warn(message, UserWarning, stacklevel=2)
+		return None
 
-			with GitHubRepository(nexusCitation, truth) as gitHubRepository:
-				releaseLatest: GitRelease = gitHubRepository.get_latest_release()
-				tagObject: GitObject = gitHubRepository.get_git_ref(f'tags/{releaseLatest.tag_name}').object
-				if tagObject.type == 'tag':
-					commitReleaseLatest: str = gitHubRepository.get_git_tag(tagObject.sha).object.sha
-				else:
-					commitReleaseLatest: str = tagObject.sha
+	try:  # NOTE releaseLatest.tag_name == nexusCitation.version  # ruff: ignore[too-many-statements-in-try-clause]
+		with GitHubRepository(nexusCitation, truth) as gitHubRepository:
+			releaseLatest: GitRelease = gitHubRepository.get_latest_release()
+			tagObject: GitObject = gitHubRepository.get_git_ref(f"tags/{releaseLatest.tag_name}").object
+			commitReleaseLatest: str = tagObject.sha
+			if tagObject.type == 'tag':
+				commitReleaseLatest = gitHubRepository.get_git_tag(tagObject.sha).object.sha
 
-			urlRelease: str = releaseLatest.html_url
+		urlRelease: str = releaseLatest.html_url
 
-			dictionaryRelease: GitHubReleaseData = {
-				"commit": commitReleaseLatest,
-				"dateDASHreleased": releaseLatest.published_at.strftime(formatDateCFF),
+		dictionaryRelease: GitHubReleaseData = {
+			"commit": commitReleaseLatest,
+			"dateDASHreleased": releaseLatest.published_at.strftime(formatDateCFF),
+			"identifiers": [{
+				"type": "url",
+				"value": urlRelease,
+				"description": f"The URL for {nexusCitation.title} {releaseLatest.tag_name}."
+			}],
+			"repositoryDASHcode": urlRelease,
+		}
+
+		if compareVersions(releaseLatest.tag_name, nexusCitation.version) == comparandPrecedesComparator:
+			urlRelease = urlRelease.replace(releaseLatest.tag_name, nexusCitation.version)
+			dictionaryReleaseHypothetical: GitHubReleaseData = {
+				"dateDASHreleased": datetime.datetime.now(datetime.UTC).strftime(formatDateCFF),
 				"identifiers": [{
 					"type": "url",
 					"value": urlRelease,
-					"description": f"The URL for {nexusCitation.title} {releaseLatest.tag_name}."
-				}] if urlRelease else [],
+					"description": f"The URL for {nexusCitation.title} {nexusCitation.version}."
+				}],
 				"repositoryDASHcode": urlRelease,
 			}
-
-			if compareVersions(releaseLatest.tag_name, nexusCitation.version) == comparandPrecedesComparator:
-				dictionaryReleaseHypothetical: GitHubReleaseData = {
-					"dateDASHreleased": datetime.datetime.now(datetime.timezone.utc).strftime(formatDateCFF),
-					"identifiers": [{
-						"type": "url",
-						"value": urlRelease.replace(releaseLatest.tag_name, nexusCitation.version),
-						"description": f"The URL for {nexusCitation.title} {nexusCitation.version}."
-					}] if urlRelease else [],
-					"repositoryDASHcode": urlRelease.replace(releaseLatest.tag_name, nexusCitation.version),
-				}
-				dictionaryRelease.update(dictionaryReleaseHypothetical)
-
-			return dictionaryRelease
-
-		except Exception as ERRORmessage:
-			warnings.warn(f"Failed to get GitHub release information. {ERRORmessage}", UserWarning, stacklevel=2)
-			return None
-	return None
+			dictionaryRelease.update(dictionaryReleaseHypothetical)
+	except Exception as ERRORmessage:  # ruff: ignore[catch-exception-or-base-exception]
+		message = f"Failed to get GitHub release information. {ERRORmessage}"
+		warnings.warn(message, UserWarning, stacklevel=2)
+		return None
+	else:
+		return dictionaryRelease
 
 def addGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> CitationNexus:
 	gitHubReleaseData: GitHubReleaseData | None = getGitHubRelease(nexusCitation, truth)
 
 	if gitHubReleaseData:
 		commitSherpa: str | None = gitHubReleaseData.get("commit")
-		if commitSherpa:
+		if commitSherpa is not None:
 			nexusCitation.commit = commitSherpa
 
 		dateDASHreleasedSherpa: str | None = gitHubReleaseData.get("dateDASHreleased")

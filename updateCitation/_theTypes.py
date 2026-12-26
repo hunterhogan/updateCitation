@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
-from typing_extensions import NotRequired
+from typing import Literal, NotRequired, TypedDict
 
-if TYPE_CHECKING:
-	from updateCitation import Identifier
+class Identifier(TypedDict, total=False):
+	description: str
+	type: Literal["doi", "url", "swh", "other"]
+	value: str
 
 class GitHubReleaseData(TypedDict):
 	"""GitHub release metadata returned by `getGitHubRelease`."""

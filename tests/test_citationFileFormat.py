@@ -3,13 +3,12 @@ from __future__ import annotations
 from ruamel.yaml import YAML
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation import addCitation, writeCitation
-from updateCitation.citationFileFormat import getCitation
+from updateCitation._citationFileFormat import addCitation, getCitation, writeCitation
 import pytest
 
 if TYPE_CHECKING:
 	from pathlib import Path
-	from updateCitation.variables import CitationNexus
+	from updateCitation._dataBaskets import CitationNexus
 
 def test_addCitation(nexusCitation: CitationNexus, pathFilenameCFFAlpha: Path) -> None:
 	assert addCitation(nexusCitation, pathFilenameCFFAlpha) is nexusCitation
@@ -52,7 +51,7 @@ def test_writeCitation(pathFilenameCFFSource: Path, pathFilenameCFFRoot: Path, n
 	nexusCitation.title = 'Citation-Diamond'
 	nexusCitation.authors = [{'given-names': 'Ada', 'family-names': 'Lovelace'}]
 	nexusCitation.dateDASHreleased = '2025-06-02'
-	assert writeCitation(nexusCitation, pathFilenameCFFSource, pathFilenameCFFRoot) is True
+	writeCitation(nexusCitation, pathFilenameCFFSource, pathFilenameCFFRoot)
 	expected: dict[str, str | list[dict[str, str]]] = {
 		'cff-version': '1.2.0',
 		'message': 'Cite this software with the metadata in this file.',

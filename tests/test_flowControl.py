@@ -4,8 +4,8 @@ from pathlib import Path
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
 from unittest.mock import ANY, call
-from updateCitation import here
-from updateCitation.citationFileFormat import getCitation
+from updateCitation._citationFileFormat import getCitation
+from updateCitation._flowControl import here
 import pytest
 
 if TYPE_CHECKING:
@@ -103,11 +103,7 @@ def test_hereRepeated(pathWorkingDirectory: Path, pathFilenameCFFRoot: Path, git
 
 @pytest.mark.parametrize('pathWorkingDirectory', ({},), indirect=True, ids=['packageAlpha'])
 @pytest.mark.parametrize('citationSources', (
-	pytest.param(('citationAuthorAffiliation.cff', None), id='citationAuthorAffiliation', marks=pytest.mark.xfail(
-		strict=True
-		, raises=pytest.RaisesExc(AssertionError, match=r"^here\(\) wrote None for Ada Lovelace's affiliation\.")
-		, reason='Issue #16: field protection drops author details that pyproject.toml cannot express.'
-	)),
+	pytest.param(('citationAuthorAffiliation.cff', None), id='citationAuthorAffiliation'),
 ), indirect=True)
 def test_herePreservesAuthorDetails(citationSources: None, pathFilenameCFFRoot: Path, gitHubHTTP: RequestsMock) -> None:
 	here()

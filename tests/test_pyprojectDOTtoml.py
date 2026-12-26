@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
-from updateCitation import add_pyprojectDOTtoml, getSettingsPackage
+from updateCitation._pyprojectDOTtoml import add_pyprojectDOTtoml, getSettingsPackage
 import pytest
 
 if TYPE_CHECKING:
 	from pathlib import Path
-	from updateCitation.variables import CitationNexus, SettingsPackage
+	from updateCitation._dataBaskets import CitationNexus
+	from updateCitation._theSSOT import SettingsPackage
 
 @pytest.mark.parametrize('pathWorkingDirectory', ({'citationPaths': 'filenameCitationDOTcff = "OTHER.cff"\n'},)
 	, indirect=True, ids=['packageAlpha'])

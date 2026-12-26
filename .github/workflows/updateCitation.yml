@@ -22,4 +22,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: pipx run updateCitation
+
+      - name: Validate CITATION.cff
+        uses: citation-file-format/cffconvert-github-action@4cf11baa70a673bfdf9dad0acc7ee33b3f4b6084 # 2.0.0
+        with:
+          args: --validate
 # === OK_EDIT: path-sync hunterhogan ===

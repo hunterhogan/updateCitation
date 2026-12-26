@@ -1,43 +1,48 @@
-abstract: updateCitation is a Python tool that automates the maintenance of 
-  citation metadata in software projects. It seamlessly integrates with Python 
-  package ecosystems by extracting metadata from pyproject.toml files, 
-  synchronizing with GitHub releases, and incorporating PyPI package information
-  to generate and update CITATION.cff files. This tool helps researchers and 
-  developers ensure their software is properly citeable while maintaining 
+abstract: updateCitation is a Python tool that automates the
+  maintenance of citation metadata in software projects. It 
+  seamlessly integrates with Python package ecosystems by 
+  extracting metadata from pyproject.toml files, 
+  synchronizing with GitHub releases, and incorporating PyPI
+  package information to generate and update CITATION.cff 
+  files. This tool helps researchers and developers ensure 
+  their software is properly citeable while maintaining 
   consistent metadata across different platforms.
 authors:
-- given-names: Hunter
-  family-names: Hogan
-  email: HunterHogan@pm.me
+  - given-names: Hunter
+    family-names: Hogan
+    email: HunterHogan@pm.me
 cff-version: 1.2.0
 commit: 7a78bb4d678e1e0a35a197b50d2bbaed2a55d955
-date-released: '2026-12-13'
+date-released: '2026-12-26'
 identifiers:
-- type: url
-  value: https://github.com/hunterhogan/updateCitation/releases/tag/0.2.5
-  description: The URL for updateCitation 0.2.5.
+  - type: url
+    value: 
+      https://github.com/hunterhogan/updateCitation/releases/tag/0.2.6
+    description: The URL for updateCitation 0.2.6.
 keywords:
-- academic-software
-- automation
-- cff
-- citation
-- citation-files
-- doi
-- github
-- metadata
-- publishing
-- references
-- research-software
-- scholarly-communication
-- software-citation
-- zenodo
+  - academic-software
+  - automation
+  - cff
+  - citation
+  - citation-files
+  - doi
+  - github
+  - metadata
+  - publishing
+  - references
+  - research-software
+  - scholarly-communication
+  - software-citation
+  - zenodo
 license: CC-BY-NC-4.0
 message: Cite this software with the metadata in this file.
-repository: https://github.com/hunterhogan/updateCitation.git
-repository-artifact: https://pypi.org/project/updatecitation/0.2.5/
+repository: 
+  https://github.com/hunterhogan/updateCitation.git
+repository-artifact: 
+  https://pypi.org/project/updatecitation/0.2.6/
 repository-code: 
-  https://github.com/hunterhogan/updateCitation/releases/tag/0.2.5
+  https://github.com/hunterhogan/updateCitation/releases/tag/0.2.6
 title: updateCitation
 type: software
 url: https://github.com/hunterhogan/updateCitation
-version: 0.2.5
+version: 0.2.6
