@@ -89,6 +89,30 @@ def pathFilenameCFFSource(tmp_path: Path) -> Path:
 	return tmp_path / 'citations' / 'CITATION.cff'
 
 @pytest.fixture
+def pathsCitation(
+	request: pytest.FixtureRequest
+	, pathWorkingDirectory: Path
+	, pathFilenameCFFRoot: Path
+	, pathFilenameCFFSource: Path
+	, pathDataSamples: Path
+	, content: bytes | None
+) -> tuple[Path, Path]:
+	"""Return the unreadable citation path and the path with handwritten metadata.
+
+	(AI generated docstring)
+	"""
+	pathFilenameCFFSource.parent.mkdir()
+	pathUnreadable, pathReadable = pathFilenameCFFRoot, pathFilenameCFFSource
+	if request.param == 'source':
+		pathUnreadable, pathReadable = pathFilenameCFFSource, pathFilenameCFFRoot
+	pathReadable.write_bytes((pathDataSamples / 'citationWithoutVersion.cff').read_bytes())
+	if content is None:
+		pathUnreadable.mkdir()
+	else:
+		pathUnreadable.write_bytes(content)
+	return pathUnreadable, pathReadable
+
+@pytest.fixture
 def pathDataSamples(pytestconfig: pytest.Config) -> Path:
 	"""Return the directory containing the checked-in input files.
 
@@ -183,6 +207,34 @@ def gitHubReleaseHTTP(request: pytest.FixtureRequest, gitHubHTTP: responses.Requ
 		sha = '876543210fedcba9876543210fedcba9876543210'
 		gitHubHTTP.get(compileRegex(f'{patternRepository}/git/tags/{sha}$'), json={'object': {'type': 'commit', 'sha': shaCommit}})
 	gitHubHTTP.get(compileRegex(rf'{patternRepository}/git/refs?/tags/1\.0\.0$'), json={'object': {'type': tag, 'sha': sha}})
+
+@pytest.fixture
+def gitHubBranchHTTP(gitHubHTTP: responses.RequestsMock) -> str:
+	"""Serve the latest commit on `main` and return the URL pattern for the repository.
+
+	(AI generated docstring)
+	"""
+	pattern: str = r'^https://api\.github\.com(?::443)?/repos/owner/repo'
+	gitHubHTTP.get(compileRegex(f"{pattern}$"), json={'full_name': 'owner/repo', 'url': 'https://api.github.com/repos/owner/repo'})
+	gitHubHTTP.get(compileRegex(f"{pattern}/branches/main$"), json={
+		'name': 'main', 'commit': {'sha': 'before', 'commit': {'sha': 'before', 'message': 'update', 'tree': {'sha': 'base'}}},
+	})
+	return pattern
+
+@pytest.fixture
+def gitHubCommitHTTP(gitHubBranchHTTP: str, gitHubHTTP: responses.RequestsMock) -> tuple[responses.BaseResponse, responses.BaseResponse]:
+	"""Accept a new root citation and return the tree and commit responses for inspection.
+
+	(AI generated docstring)
+	"""
+	gitHubHTTP.get(compileRegex(rf"{gitHubBranchHTTP}/contents/CITATION\.cff\?ref=main$"), status=404, json={'message': 'Not Found'})
+	tree = gitHubHTTP.post(compileRegex(f"{gitHubBranchHTTP}/git/trees$"), status=201, json={'sha': 'tree'})
+	commit = gitHubHTTP.post(compileRegex(f"{gitHubBranchHTTP}/git/commits$"), status=201, json={'sha': 'after'})
+	gitHubHTTP.get(compileRegex(f"{gitHubBranchHTTP}/git/refs?/heads/main$"), json={
+		'url': 'https://api.github.com/repos/owner/repo/git/refs/heads/main', 'ref': 'refs/heads/main',
+	})
+	gitHubHTTP.patch(compileRegex(f"{gitHubBranchHTTP}/git/refs/heads/main$"), json={'ref': 'refs/heads/main'})
+	return tree, commit
 
 @pytest.fixture
 def gitHubAmend(monkeypatch: pytest.MonkeyPatch) -> MagicMock:

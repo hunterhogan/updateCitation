@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, UTC
 from functools import partial
 from itertools import compress
-from operator import eq, methodcaller
+from operator import attrgetter, eq, methodcaller
 from ruamel.yaml import YAML
 from tests import assertEqualTo
 from typing import TYPE_CHECKING
@@ -48,12 +48,22 @@ def test_addGitHubSettingsEmail(gitHubUserHTTP: None, gitHubEnvironment: None, t
 	truth.gitUserEmail = ''
 	assertEqualTo(addGitHubSettings(truth).gitUserEmail, expected, addGitHubSettings.__name__, truth)
 
+@pytest.mark.parametrize('gitHubEnvironment', (
+	pytest.param({'GITHUB_TOKEN': 'privateMarker\nsuffix'}, id='tokenNewline'),
+	pytest.param({'GH_TOKEN': 'privateMarker火suffix'}, id='tokenUnicode'),
+), indirect=True)
+def test_addGitHubSettingsTokenError(gitHubEnvironment: None, truth: SettingsPackage) -> None:
+	with pytest.warns(UserWarning, match='GitHub token') as boxOfWarnings:
+		settings = addGitHubSettings(truth)
+	assert settings.GITHUB_TOKEN is None
+	assert 'privateMarker' not in '\n'.join(map(str, map(attrgetter('message'), boxOfWarnings)))
+
 def test_updateCitationWorkflow(pathFilenameWorkflow: Path) -> None:
 	workflow = YAML(typ='safe').load(pathFilenameWorkflow)
 	steps = workflow['jobs']['updateCitation']['steps']
 	step = next(compress(steps, map(partial(eq, 'Run updateCitation'), map(methodcaller('get', 'name'), steps))))
 	assert step['env']['GITHUB_TOKEN'] == '${{ github.token }}'  # ruff: ignore[hardcoded-password-string]
-	assert step['run'].strip() == 'pipx run updateCitation'
+	assert step['run'].strip() == 'env --unset=GITHUB_ACTIONS pipx run updateCitation'
 	assert workflow['permissions']['contents'] == 'write'
 
 def test_getGitHubRelease_noRepository(gitHubHTTP: RequestsMock, nexusCitation: CitationNexus, truth: SettingsPackage) -> None:
