@@ -10,7 +10,7 @@ class Identifier(TypedDict, total=False):
 class GitHubReleaseData(TypedDict):
 	"""GitHub release metadata returned by `getGitHubRelease`."""
 
-	commit: NotRequired[str]
+	commit: NotRequired[str | None]
 	dateDASHreleased: str
 	identifiers: list[Identifier]
 	repositoryDASHcode: str

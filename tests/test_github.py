@@ -98,8 +98,11 @@ def test_addGitHubRelease_hypotheticalVersion(gitHubReleaseHTTP: None, nexusCita
 	nexusCitation.repository = 'https://github.com/owner/repo.git'
 	nexusCitation.title = 'packageAlpha'
 	nexusCitation.version = '9.9.9'
+	nexusCitation.commit = '0123456789abcdef0123456789abcdef01234567'
 	dateUTC: str = datetime.now(UTC).date().isoformat()
-	assert addGitHubRelease(nexusCitation, truth) is nexusCitation
+	citation = addGitHubRelease(nexusCitation, truth)
+	assert citation is nexusCitation
+	assertEqualTo(citation.commit, None, addGitHubRelease.__name__, nexusCitation, truth)
 	assert nexusCitation.dateDASHreleased in {dateUTC, datetime.now(UTC).date().isoformat()}
 	assertEqualTo(nexusCitation.repositoryDASHcode, 'https://github.com/owner/repo/releases/tag/9.9.9'
 		, addGitHubRelease.__name__, nexusCitation, truth)

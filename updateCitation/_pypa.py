@@ -9,6 +9,7 @@ import packaging
 import packaging.metadata
 import packaging.utils
 import packaging.version
+import warnings
 
 if TYPE_CHECKING:
 	from packaging.metadata import RawMetadata
@@ -28,20 +29,28 @@ def compareVersions(comparand: str, comparator: str) -> int:
 		return 3153
 
 def getPyPAMetadata(packageData: dict[str, Any]) -> PyPAMetadata:
-	dictionaryPackageDataURLs: dict[str, str] = packageData.get("urls", {})
+	dictionaryPackageDataURLs = packageData.get("urls", {})
+	if not isinstance(dictionaryPackageDataURLs, dict):
+		message: str = f"I ignored `[project].urls = {dictionaryPackageDataURLs!r}` because I need a table."
+		warnings.warn(message, UserWarning, stacklevel=2)
+		dictionaryPackageDataURLs = dict[str, str]()
 	dictionaryProjectURLs: dict[str, str] = {}
 	for urlName, url in dictionaryPackageDataURLs.items():
-		urlName: str = urlName.lower()
+		#=SIN= `lower`: the project URL labels are case insensitive.
+		urlName = urlName.lower()
 		dictionaryProjectURLs[urlName] = url
 
 # NOTE Handle polymorphic license field (str or dict) per PEP 621 / PEP 639
-	packageDataLicense: str | dict[str, str] = packageData.get("license", {})
-	licenseExpression: str = ""
-
-	if isinstance(packageDataLicense, str):
-		licenseExpression = packageDataLicense
-	elif isinstance(packageDataLicense, dict):
-		licenseExpression = packageDataLicense.get("text", "")
+	packageDataLicense = packageData.get("license", "")
+	match packageDataLicense:
+		case str() as licenseExpression:
+			pass
+		case {"text": str() as licenseExpression}:
+			pass
+		case _:
+			message = f"I ignored `[project].license = {packageDataLicense!r}` because I need a string or a table with `text`."
+			warnings.warn(message, UserWarning, stacklevel=2)
+			licenseExpression = ""
 
 	metadataRaw: RawMetadata = packaging.metadata.RawMetadata(
 		keywords=packageData.get("keywords", []),

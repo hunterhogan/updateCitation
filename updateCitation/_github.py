@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
-from github import GithubException
+from contextlib import contextmanager, suppress
+from functools import partial
+from github import GithubException, UnknownObjectException
 from github.InputGitAuthor import InputGitAuthor
-from pathlib import Path
 from typing import TYPE_CHECKING
 from updateCitation._pypa import compareVersions
 from updateCitation._semiotics import comparandPrecedesComparator, FREAKOUT
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 	from github.GitRelease import GitRelease
 	from github.NamedUser import NamedUser as GitHubNamedUser
 	from github.Repository import Repository
+	from pathlib import Path
 	from updateCitation._dataBaskets import CitationNexus
 	from updateCitation._theTypes import GitHubReleaseData, Identifier
 
@@ -31,21 +32,33 @@ def GitHubClient(tokenAsStr: str | None) -> Generator[github.Github]:
 	if tokenAsStr:  # ty: ignore[truthiness-test-of-none-union]
 		gitHubAuthToken = github.Auth.Token(tokenAsStr)
 
-	gitHubClient: github.Github = github.Github(auth=gitHubAuthToken)
+	gitHubClient: github.Github = github.Github(auth=gitHubAuthToken, retry=None, timeout=5)
 	try:
 		yield gitHubClient
 	finally:
 		gitHubClient.close()
 
+def getGitHubToken(truth: SettingsPackage) -> str | None:
+	token: str = (truth.GITHUB_TOKEN or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+	if not (token.isascii() and token.isprintable()):
+		message: str = "I ignored the GitHub token: it has a character that I cannot send to GitHub."
+		warnings.warn(message, UserWarning, stacklevel=2)
+		token = ""
+	return token or None
+
 def addGitHubSettings(truth: SettingsPackage) -> SettingsPackage:
-	truth.GITHUB_TOKEN = truth.GITHUB_TOKEN or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+	truth.GITHUB_TOKEN = getGitHubToken(truth)
 
 	if not truth.gitUserEmail:
 		with GitHubClient(truth.GITHUB_TOKEN) as gitHubClient:
+			#=SIN= `try`: without a GitHub user, the email address comes from the environment or the fallback.
 			try:
 				userGitHub: GitHubAuthenticatedUser | GitHubNamedUser = gitHubClient.get_user()
 				gitUserEmailFromGitHubUser: str | None = f"{userGitHub.id}+{userGitHub.login}@users.noreply.github.com"
-			except GithubException:
+			except Exception as ERRORmessage:  # ruff: ignore[catch-exception-or-base-exception]
+				if not isinstance(ERRORmessage, GithubException) or ERRORmessage.status != 401:
+					message: str = f"I could not ask GitHub for the commit author. {type(ERRORmessage).__name__}"
+					warnings.warn(message, UserWarning, stacklevel=2)
 				gitUserEmailFromGitHubUser = None
 
 		gitHubActor: str | None = os.environ.get("GITHUB_ACTOR")
@@ -62,75 +75,81 @@ def GitHubRepository(nexusCitation: CitationNexus, truth: SettingsPackage) -> Ge
 	if not nexusCitation.repository:  # ty: ignore[truthiness-test-of-none-union]
 		raise FREAKOUT
 
-	with GitHubClient(truth.GITHUB_TOKEN) as gitHubClient:
-		full_name_or_id: str = nexusCitation.repository.replace("https://github.com/", "").replace(".git", "")
+	with GitHubClient(getGitHubToken(truth)) as gitHubClient:
+		full_name_or_id: str = nexusCitation.repository.removeprefix("https://github.com/").rstrip('/').removesuffix(".git")
 		yield gitHubClient.get_repo(full_name_or_id)
 
-def gittyUpGitAmendGitHub(truth: SettingsPackage, nexusCitation: CitationNexus, pathFilenameCitationSSOT: Path, pathFilenameCitationDOTcffRepository: Path) -> None:
+def makeGitTreeElement(gitHubRepository: Repository, branchName: str, pathRepository: Path, pathFilename: Path,
+	contentCitation: str
+) -> github.InputGitTreeElement | None:
+	#=SIN= `try`: each path has its own remote state and can be committed independently.
+	try:
+		pathFilenameGitHub: str = pathFilename.resolve().relative_to(pathRepository.resolve()).as_posix()
+		contentFile: ContentFile | list[ContentFile] | None = None
+		#=SIN= `suppress`: a missing file is a new tree entry.
+		with suppress(UnknownObjectException):
+			contentFile = gitHubRepository.get_contents(pathFilenameGitHub, ref=branchName)
+	except (GithubException, ValueError, OSError) as ERRORmessage:
+		message: str = f"I could not compare `{pathFilename}` with GitHub. {type(ERRORmessage).__name__}"
+		warnings.warn(message, UserWarning, stacklevel=2)
+		return None
+	if isinstance(contentFile, list):
+		message = f"I cannot commit `{pathFilenameGitHub}` because it is a directory on GitHub."
+		warnings.warn(message, UserWarning, stacklevel=2)
+		return None
+	if contentFile is not None and contentFile.decoded_content == contentCitation.encode('utf-8'):
+		return None
+	return github.InputGitTreeElement(pathFilenameGitHub, "100644", "blob", content=contentCitation)
+
+def isGitHubRepository吗(repository: str | None) -> bool:
+	return isinstance(repository, str) and repository.startswith('https://github.com/')
+
+def gittyUpGitAmendGitHub(truth: SettingsPackage, nexusCitation: CitationNexus, written: dict[Path, str]) -> None:
 	environmentIsGitHubAction: bool = bool(os.environ.get("GITHUB_ACTIONS") and os.environ.get("GITHUB_WORKFLOW"))
-	if not environmentIsGitHubAction or not nexusCitation.repository:  # ty: ignore[truthiness-test-of-none-union]
+	if not environmentIsGitHubAction or not isGitHubRepository吗(nexusCitation.repository):
+		return
+	if os.environ.get("GITHUB_REF_TYPE") == "tag":
 		return
 
-	with GitHubRepository(nexusCitation, truth) as gitHubRepository:
-		branchName: str = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or gitHubRepository.default_branch
-		branch: Branch = gitHubRepository.get_branch(branchName)
-		previousCommitMessage: str = branch.commit.commit.message.strip().splitlines()[0].strip()
-		gitAuthor: InputGitAuthor = InputGitAuthor(truth.gitUserName, truth.gitUserEmail)
+	#=SIN= `try`: a failure to commit must not stop the run.
+	try:  # ruff: ignore[too-many-statements-in-try-clause]
+		with GitHubRepository(nexusCitation, truth) as gitHubRepository:
+			branchName: str = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or gitHubRepository.default_branch
+			branch: Branch = gitHubRepository.get_branch(branchName)
+			previousCommitMessage: str = branch.commit.commit.message.strip().partition('\n')[0].strip()
 
-		# Only append if the previous message doesn't already contain citation update text
-		if "Update CITATION.cff" not in previousCommitMessage:
-			combinedCommitMessage: str = f"{previousCommitMessage} + Update CITATION.cff [skip ci]"
-		else:
-			combinedCommitMessage = truth.gitCommitMessage
+			# Only append if the previous message doesn't already contain citation update text
+			if "Update CITATION.cff" not in previousCommitMessage:
+				combinedCommitMessage: str = f"{previousCommitMessage} + Update CITATION.cff [skip ci]"
+			else:
+				combinedCommitMessage = truth.gitCommitMessage
 
-		inputGitTreeElements: list[github.InputGitTreeElement] = []
+			inputGitTreeElements: list[github.InputGitTreeElement] = list(filter(None, map(
+				partial(makeGitTreeElement, gitHubRepository, branchName, truth.pathRepository)
+				, written, written.values()
+			)))
 
-		contentFileCitationSSOT: list[ContentFile] | ContentFile = gitHubRepository.get_contents(str(pathFilenameCitationSSOT), ref=branchName)
-		if isinstance(contentFileCitationSSOT, list):
-			raise FREAKOUT
-
-		contentCitationSSOT: str = Path(pathFilenameCitationSSOT).read_text(encoding="utf-8")
-		if contentFileCitationSSOT.decoded_content.decode("utf-8") != contentCitationSSOT:
-			inputGitTreeElements.append(
-				github.InputGitTreeElement(
-					str(pathFilenameCitationSSOT)
-					, "100644"
-					, "blob"
-					, content=contentCitationSSOT
+			if inputGitTreeElements:
+				addGitHubSettings(truth)
+				gitAuthor: InputGitAuthor = InputGitAuthor(truth.gitUserName, truth.gitUserEmail)
+				gitTreeCitationFiles = gitHubRepository.create_git_tree(
+					inputGitTreeElements
+					, base_tree=branch.commit.commit.tree
 				)
-			)
-
-		contentFileCitationDOTcffRepository: list[ContentFile] | ContentFile = gitHubRepository.get_contents(str(pathFilenameCitationDOTcffRepository), ref=branchName)
-		if isinstance(contentFileCitationDOTcffRepository, list):
-			raise FREAKOUT
-
-		contentCitationDOTcffRepository: str = Path(pathFilenameCitationDOTcffRepository).read_text(encoding="utf-8")
-		if contentFileCitationDOTcffRepository.decoded_content.decode("utf-8") != contentCitationDOTcffRepository:
-			inputGitTreeElements.append(
-				github.InputGitTreeElement(
-					str(pathFilenameCitationDOTcffRepository)
-					, "100644"
-					, "blob"
-					, content=contentCitationDOTcffRepository
+				gitCommitCitationFiles = gitHubRepository.create_git_commit(
+					combinedCommitMessage
+					, gitTreeCitationFiles
+					, [branch.commit.commit]
+					, author=gitAuthor
+					, committer=gitAuthor
 				)
-			)
-
-		if inputGitTreeElements:
-			gitTreeCitationFiles = gitHubRepository.create_git_tree(
-				inputGitTreeElements
-				, base_tree=branch.commit.commit.tree
-			)
-			gitCommitCitationFiles = gitHubRepository.create_git_commit(
-				combinedCommitMessage
-				, gitTreeCitationFiles
-				, [branch.commit.commit]
-				, author=gitAuthor
-				, committer=gitAuthor
-			)
-			gitHubRepository.get_git_ref(f"heads/{branchName}").edit(gitCommitCitationFiles.sha)
+				gitHubRepository.get_git_ref(f"heads/{branchName}").edit(gitCommitCitationFiles.sha)
+	except Exception as ERRORmessage:  # ruff: ignore[catch-exception-or-base-exception]
+		message: str = f"I could not commit the citation files to `{nexusCitation.repository = }`. {type(ERRORmessage).__name__}"
+		warnings.warn(message, UserWarning, stacklevel=2)
 
 def getGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> GitHubReleaseData | None:
-	if not nexusCitation.repository:  # ty: ignore[truthiness-test-of-none-union]
+	if not isGitHubRepository吗(nexusCitation.repository):
 		return None
 
 	if not nexusCitation.version:  # ty: ignore[truthiness-test-of-none-union]
@@ -159,8 +178,11 @@ def getGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> Gi
 			"repositoryDASHcode": urlRelease,
 		}
 
-		if compareVersions(releaseLatest.tag_name, nexusCitation.version) == comparandPrecedesComparator:
-			urlRelease = urlRelease.replace(releaseLatest.tag_name, nexusCitation.version)
+		comparison = compareVersions(releaseLatest.tag_name, nexusCitation.version)
+		if comparison > 0:
+			return None
+		if comparison == comparandPrecedesComparator:
+			urlRelease = f"{urlRelease.rpartition('/')[0]}/{nexusCitation.version}"
 			dictionaryReleaseHypothetical: GitHubReleaseData = {
 				"dateDASHreleased": datetime.datetime.now(datetime.UTC).strftime(formatDateCFF),
 				"identifiers": [{
@@ -170,9 +192,11 @@ def getGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> Gi
 				}],
 				"repositoryDASHcode": urlRelease,
 			}
-			dictionaryRelease.update(dictionaryReleaseHypothetical)
+			if nexusCitation.commit == commitReleaseLatest:
+				dictionaryReleaseHypothetical["commit"] = None
+			dictionaryRelease = dictionaryReleaseHypothetical
 	except Exception as ERRORmessage:  # ruff: ignore[catch-exception-or-base-exception]
-		message = f"Failed to get GitHub release information. {ERRORmessage}"
+		message = f"Failed to get GitHub release information for `{nexusCitation.repository}`. {type(ERRORmessage).__name__}"
 		warnings.warn(message, UserWarning, stacklevel=2)
 		return None
 	else:
@@ -182,21 +206,11 @@ def addGitHubRelease(nexusCitation: CitationNexus, truth: SettingsPackage) -> Ci
 	gitHubReleaseData: GitHubReleaseData | None = getGitHubRelease(nexusCitation, truth)
 
 	if gitHubReleaseData:
-		commitSherpa: str | None = gitHubReleaseData.get("commit")
-		if commitSherpa is not None:
-			nexusCitation.commit = commitSherpa
-
-		dateDASHreleasedSherpa: str | None = gitHubReleaseData.get("dateDASHreleased")
-		if dateDASHreleasedSherpa:
-			nexusCitation.dateDASHreleased = dateDASHreleasedSherpa
-
-		identifiersSherpa: list[Identifier] | None = gitHubReleaseData.get("identifiers")
-		if identifiersSherpa:
-			nexusCitation.identifiers = identifiersSherpa
-
-		repositoryDASHcodeSherpa: str | None = gitHubReleaseData.get("repositoryDASHcode")
-		if repositoryDASHcodeSherpa:
-			nexusCitation.repositoryDASHcode = repositoryDASHcodeSherpa
+		if "commit" in gitHubReleaseData:
+			nexusCitation.commit = gitHubReleaseData["commit"]
+		nexusCitation.dateDASHreleased = gitHubReleaseData["dateDASHreleased"]
+		nexusCitation.identifiers = gitHubReleaseData["identifiers"]
+		nexusCitation.repositoryDASHcode = gitHubReleaseData["repositoryDASHcode"]
 
 	nexusCitation.setInStone("GitHub")
 	return nexusCitation

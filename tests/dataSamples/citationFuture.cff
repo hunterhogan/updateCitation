@@ -1,0 +1,10 @@
+cff-version: 7.0.0
+future-field:
+  published: false
+  copies: 0
+  notes: []
+authors:
+  - just a string
+  - given-names: Ada
+    family-names: Lovelace
+    affiliation: Analytical Engine

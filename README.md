@@ -26,16 +26,9 @@ Choose one of these:
 
 This is usually the most portable option for a GitHub-hosted repository. The workflow file is committed to the repository, so the update runs on GitHub after pushes and collaborators do not need `updateCitation` installed on their computers. GitHub's [Actions quickstart](https://docs.github.com/en/actions/get-started/quickstart) explains GitHub Actions; the workflow below is the `updateCitation`-specific part.
 
-The workflow needs two things from your repository:
+The workflow needs the URL of the GitHub repository, as `Repository` in `[project.urls]` in `pyproject.toml`. The URL must start with `https://github.com/`. Without the URL, `updateCitation` does not commit the updated file.
 
-- The URL of the GitHub repository, as `Repository` in `[project.urls]` in `pyproject.toml`. Without the URL, `updateCitation` does not commit the updated file.
-- A `CITATION.cff` file in the top level of the repository. If you do not have one, create it with this line, and `updateCitation` adds the rest:
-
-```yaml
-cff-version: 1.2.0
-```
-
-If you set `pathFilenameCitationSSOT`, that file must also be in the repository before the workflow runs.
+You do not need to create `CITATION.cff` first. If a citation file is not in the repository yet, `updateCitation` creates the file and commits it.
 
 1. In the top level of your repository, create a folder named `.github`.
 2. Inside `.github`, create a folder named `workflows`.
@@ -69,6 +62,8 @@ jobs:
 1. Commit the file and push it to GitHub.
 
 If the default settings work for your project, you are done. You do not need a `[tool.updateCitation]` section in `pyproject.toml`.
+
+This workflow also runs when you push a tag. That run does not commit the citation files, because a tag is not a branch.
 
 ## Option: Run Locally Before Pushing
 
@@ -152,21 +147,15 @@ Now each commit runs `updateCitation` through `pre-commit` before finalizing the
 
 ### Non-GitHub Repositories
 
-The local options are not tied to GitHub. For GitLab, Codeberg, or another Git host, disable GitHub release metadata so `updateCitation` does not try to read GitHub releases:
+The local options are not tied to GitHub. A repository on GitLab, Codeberg, or another Git host does not need additional settings, because `updateCitation` reads GitHub releases only if the URL of the repository starts with `https://github.com/`. A package that is not published on PyPI does not need additional settings either, because `updateCitation` [asks PyPI](#the-link-to-pypi) before it adds a link.
+
+To use only `pyproject.toml` and the existing citation file, turn off both sources:
 
 ```toml
 [tool.updateCitation]
 addGitHubRelease = false
-```
-
-If the package is not published on PyPI, also set:
-
-```toml
-[tool.updateCitation]
 addPyPIrelease = false
 ```
-
-With those settings, `updateCitation` can still use `[project]` metadata from `pyproject.toml` and the existing citation file.
 
 ## What `updateCitation` writes
 
@@ -184,11 +173,13 @@ Each run collects values from these sources. `[project]` and `[project.urls]` ar
 | `License` in `[project.urls]`    | `license-url`                                               |
 | `Repository` in `[project.urls]` | `repository`                                                |
 | Latest GitHub release            | `commit`, `date-released`, `identifiers`, `repository-code` |
-| Link to the project on PyPI      | `repository-artifact`                                       |
+| Release on PyPI                  | `repository-artifact`                                       |
 
-If a source has a value, that value replaces the value in the citation file. If a source does not have a value, the value in the citation file stays.
+If a source has a value, that value replaces the value in the citation file. If a source does not have a value, the value in the citation file stays. The exceptions are [the link to PyPI](#the-link-to-pypi) and the `commit` of [an earlier release](#a-version-that-is-newer-than-the-latest-github-release), which `updateCitation` can remove.
 
-You write the other fields yourself, such as `abstract`, `doi`, `preferred-citation`, and `references`, and `updateCitation` keeps them. It does not keep YAML comments.
+`license` in `[project]` can be a string, such as `"MIT"`, or a table with `text`, such as `{ text = "MIT" }`.
+
+You write the other fields yourself, such as `abstract`, `doi`, `preferred-citation`, and `references`, and `updateCitation` keeps them. It also keeps fields that it does not know, such as a field from a future version of the Citation File Format. It does not keep YAML comments.
 
 ### Authors and contacts
 
@@ -198,13 +189,37 @@ You write the other fields yourself, such as `abstract`, `doi`, `preferred-citat
 
 ### A version that is newer than the latest GitHub release
 
-If the version in `pyproject.toml` is newer than the latest GitHub release, `updateCitation` prepares the citation for the next release. It writes the current date and the URL that the next release will have if its tag is the version, such as `1.2.0`. The value of `commit` is still from the latest release.
+If the version in `pyproject.toml` is newer than the latest GitHub release, `updateCitation` prepares the citation for the next release. It writes the current date and the URL that the next release will have if its tag is the version, such as `1.2.0`. It does not write `commit`, because the commit of the next release is not known yet. If `commit` in the citation file is the commit of the latest release, `updateCitation` removes it.
+
+If the version in `pyproject.toml` is older than the latest GitHub release, the fields from the GitHub release do not change.
+
+### The link to PyPI
+
+`updateCitation` asks PyPI for the release that has the `name` and the `version` in `[project]`. Another project on PyPI can have the same name, so `updateCitation` adds the link only if the release on PyPI and `pyproject.toml` have at least one of these in common:
+
+- The email address of an author or a maintainer.
+- A URL in `[project.urls]`.
+
+If PyPI does not have the release, or if nothing is in common, `updateCitation` removes an old link to PyPI from `repository-artifact`. It keeps a link to a different site, such as Zenodo. If PyPI does not answer, `updateCitation` gives a warning, and `repository-artifact` does not change.
+
+After you publish a new version on PyPI, run `updateCitation` again to add the link.
+
+To choose a different behavior, set [`addPyPIrelease`](#configuration-notes). If `classifiers` in `[project]` has `Private :: Do Not Upload`, `updateCitation` does not ask PyPI and never adds a link, even with `addPyPIrelease = true`.
 
 ### Missing or incorrect values
 
-The project's `name` is the only value that `pyproject.toml` must have. If another value is missing from `pyproject.toml` and from the citation file, `updateCitation` writes the citation without it. If `updateCitation` cannot read the GitHub release, it gives a warning and continues.
+The project's `name` is the only value that `pyproject.toml` must have. If another value is missing from `pyproject.toml` and from the citation file, `updateCitation` writes the citation without it.
 
-If the citation file is not valid YAML, `updateCitation` gives a warning and replaces the whole file.
+In these cases, `updateCitation` gives a warning and continues:
+
+- It cannot use a value in `[project]`, such as `authors` that is not an array, or `license` that is a table with `file`. It ignores the value.
+- It cannot use something in `[tool.updateCitation]`: a name that is not a setting, a value of the wrong type, or a URL target that it does not support. It ignores that part and uses the other settings.
+- It cannot read the GitHub release, or PyPI does not answer. The fields from that source do not change.
+- It cannot commit the citation files to GitHub. The files in the workflow run are updated, but the files in the repository are not.
+- A citation file exists, but `updateCitation` cannot read it, for example because of its permissions. The file does not change.
+- A citation file is not valid YAML, or does not contain fields. `updateCitation` replaces the whole file.
+- An entry in `authors` or `contact` in the citation file is only text, without fields such as `given-names`. If `pyproject.toml` has values for the same field, `updateCitation` does not keep the entry.
+- It cannot write a citation file. If there is a second citation file, `updateCitation` still writes that one.
 
 ## Validate `CITATION.cff`
 
@@ -317,7 +332,7 @@ import updateCitation
 updateCitation.here()
 ```
 
-`here` reads `pyproject.toml` from the current working directory. To read a different file, pass its path, such as `updateCitation.here("path/to/pyproject.toml")`. The paths of the citation files are still relative to the current working directory.
+`here` reads `pyproject.toml` from the current working directory. To read a different file, pass its path, such as `updateCitation.here("path/to/pyproject.toml")`. This does not change the location of the citation files. Their paths are relative to `pathRepository`, which is the current working directory by default.
 
 ## pyproject.toml Configuration
 
@@ -335,14 +350,13 @@ license = "MIT"
 urls = { Homepage = "https://example.org", Repository = "https://github.com/example/project" }
 ```
 
-To change `updateCitation` behavior, add `[tool.updateCitation]` to `pyproject.toml`.
+To change `updateCitation` behavior, add `[tool.updateCitation]` to `pyproject.toml`. This example has the default values of some settings:
 
 ```toml
 [tool.updateCitation]
 filenameCitationDOTcff = "CITATION.cff"
 pathFilenameCitationSSOT = "CITATION.cff"
 addGitHubRelease = true
-addPyPIrelease = true
 projectURLTargets = ["homepage", "license", "repository"]
 gitCommitMessage = "Update citations [skip ci]"
 gitUserName = "updateCitation"
@@ -356,36 +370,34 @@ These are the existing `[tool.updateCitation]` options:
 | `filenameCitationDOTcff`               | string           | `"CITATION.cff"`                                | Filename for the repository-root citation file.                                                                                                   |
 | `pathFilenameCitationSSOT`             | string           | same path as the repository-root `CITATION.cff` | Authoritative source citation file. Use this if your editable citation file lives somewhere like `citations/CITATION.cff`.                        |
 | `addGitHubRelease`                     | boolean          | `true`                                          | Add GitHub release metadata when available.                                                                                                       |
-| `addPyPIrelease`                       | boolean          | `true`                                          | Add the PyPI URL for the name and version of the project. Set this to `false` for packages not published on PyPI.                                 |
+| `addPyPIrelease`                       | boolean          | not set                                         | Choose how to make the link to PyPI. See [Configuration Notes](#configuration-notes).                                                             |
 | `projectURLTargets`                    | array of strings | `["homepage", "license", "repository"]`         | Choose which keys from `[project.urls]` are copied into `CITATION.cff`. Supported values are `homepage`, `license`, and `repository`.             |
 | `gitCommitMessage`                     | string           | `"Update citations [skip ci]"`                  | Commit message for some commits from GitHub Actions. See [Configuration Notes](#configuration-notes).                                             |
 | `gitUserName`                          | string           | `"updateCitation"`                              | Git username used for commits from GitHub Actions.                                                                                                |
 | `gitUserEmail`                         | string           | empty string                                    | Git email used for commits. If omitted, `updateCitation` tries GitHub-derived noreply addresses first and then falls back to `action@github.com`. |
 | `gitAmendFromGitHubAction`             | boolean          | `true`                                          | If `true`, `updateCitation` commits and pushes the updated citation file when running in GitHub Actions.                                          |
 | `pathFilenameCitationDOTcffRepository` | string           | repository root `CITATION.cff` path             | Advanced full-path override for the repository-root citation file.                                                                                |
-| `pathRepository`                       | string           | current working directory                       | Accepted by the settings object, but not currently used. Run `updateCitation` from the repository root instead.                                   |
-| `filename_pyprojectDOTtoml`            | string           | `"pyproject.toml"`                              | Accepted by the settings object, but not currently used.                                                                                          |
+| `pathRepository`                       | string           | current working directory                       | Top directory of the repository. Relative paths to the citation files start here.                                                                 |
 | `pathReferences`                       | string           | `citations/` under the repository root          | Accepted by the settings object, but not currently used by the main workflow.                                                                     |
 | `GITHUB_TOKEN`                         | string or `null` | `null`                                          | GitHub API token. Prefer the `GITHUB_TOKEN` or `GH_TOKEN` environment variable instead of putting secrets in `pyproject.toml`.                    |
 
-Do not set these internal fields in `[tool.updateCitation]`:
+Do not set these internal fields in `[tool.updateCitation]`. `updateCitation` ignores them and gives a warning:
 
 - `pathFilenamePackageSSOT`
 - `tomlPackageData`
 
 ### Configuration Notes
 
-- `addPyPIrelease = false` prevents `updateCitation` from generating a new `repository-artifact` URL, but it does not delete an existing `repository-artifact` already present in your source citation file.
+- If `addPyPIrelease` is not set, `updateCitation` [asks PyPI](#the-link-to-pypi) before it adds a link. `addPyPIrelease = true` adds the link without asking, even if the release does not exist. `addPyPIrelease = false` does not change `repository-artifact`, so an existing link stays.
 - `projectURLTargets` only maps `homepage`, `license`, and `repository`.
-- If `pathFilenameCitationSSOT` is not the repository-root citation file, `updateCitation` reads `pathFilenameCitationSSOT` and writes the same content to both files. Make your edits in `pathFilenameCitationSSOT`, because each run replaces the repository-root file.
+- If `pathFilenameCitationSSOT` is not the repository-root citation file, `updateCitation` reads both files and writes the same content to both. If a field is in both files, the value in `pathFilenameCitationSSOT` replaces the value in the repository-root file, so make your edits in `pathFilenameCitationSSOT`. To delete a field, delete it from both files.
 - In GitHub Actions, the new commit message is the first line of the previous commit message, followed by `+ Update CITATION.cff [skip ci]`. `updateCitation` uses `gitCommitMessage` only if the previous commit message already contains `Update CITATION.cff`.
 
-For example, a repository that keeps its editable citation file under `citations/` and is not published on PyPI can use:
+For example, a repository that keeps its editable citation file under `citations/` can use:
 
 ```toml
 [tool.updateCitation]
 pathFilenameCitationSSOT = "citations/CITATION.cff"
-addPyPIrelease = false
 ```
 
 ## Contributing

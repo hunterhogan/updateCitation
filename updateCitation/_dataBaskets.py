@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, override
-from updateCitation._theSSOT import cffDASHversionDefaultHARDCODED, CitationNexusFieldsRequired, messageDefaultHARDCODED
+from updateCitation._theSSOT import cffDASHversionDefaultHARDCODED, messageDefaultHARDCODED
 from updateCitation._theTypes import Identifier
 import attrs
 import warnings
@@ -43,6 +43,7 @@ class CitationNexus:
 		(AI generated docstring)
 		"""
 		self.fieldsProtected: set[str] = set()
+		self.cffobj: dict[str, Any] = {}
 
 	@override
 	def __setattr__(self, name: str, value: Any, *, warn: bool | None = True) -> None:
@@ -67,10 +68,5 @@ class CitationNexus:
 				fieldsSSOT = {"authors", "contact", "title"}
 			case _:
 				fieldsSSOT = set()
-
-		for fieldName in fieldsSSOT.intersection(CitationNexusFieldsRequired):
-			if not getattr(self, fieldName, None):
-				message: str = f"{prophet} is the authoritative source for required Citation File Format field '{fieldName}', but it did not provide a value."
-				raise ValueError(message)
 
 		self.fieldsProtected.update(fieldsSSOT)

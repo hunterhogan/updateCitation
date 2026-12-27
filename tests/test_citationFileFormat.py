@@ -39,7 +39,8 @@ def test_addCitation(nexusCitation: CitationNexus, pathFilenameCFFAlpha: Path) -
 def test_addCitation_fields(nexusCitation: CitationNexus, pathFilenameCFFAlpha: Path, fieldName: str,
 	expected: str | list[str] | list[dict[str, str]]
 ) -> None:
-	citation: CitationNexus = addCitation(nexusCitation, pathFilenameCFFAlpha)
+	citation = addCitation(nexusCitation, pathFilenameCFFAlpha)
+	assert citation is nexusCitation
 	assertEqualTo(getattr(citation, fieldName), expected, f'{addCitation.__name__}.{fieldName}', nexusCitation, pathFilenameCFFAlpha)
 
 def test_getCitation(pathFilenameCFFAlpha: Path) -> None:

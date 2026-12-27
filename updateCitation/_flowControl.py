@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 from updateCitation._citationFileFormat import addCitation, writeCitation
 from updateCitation._dataBaskets import CitationNexus
-from updateCitation._github import addGitHubRelease, addGitHubSettings, gittyUpGitAmendGitHub
+from updateCitation._github import addGitHubRelease, gittyUpGitAmendGitHub
 from updateCitation._pypa import addPyPAMetadata
 from updateCitation._pypi import addPyPIrelease
 from updateCitation._pyprojectDOTtoml import add_pyprojectDOTtoml, getSettingsPackage
@@ -20,26 +21,27 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 	(AI generated docstring)
 
 	You can call `here` without arguments from the top directory of a repository. `here` collects
-	values from `pyproject.toml` and the latest GitHub release, makes a link to the project on PyPI,
+	values from `pyproject.toml` and the latest GitHub release, makes a link to the release on PyPI,
 	and writes the values in the citation file. When a source has no value for a field, the field
-	keeps the value from the existing citation file. When there is no citation file, `here` creates
-	one.
+	keeps the value from the existing citation file, except that `here` can remove an old link to
+	PyPI and the commit of an earlier release. When there is no citation file, `here` creates one.
 
 	The `[tool.updateCitation]` table in `pyproject.toml` can change which sources `here` uses and
 	where the citation files are. If `pathFilenameCitationSSOT` in the table is not the citation file
-	in the top directory of the repository, `here` reads `pathFilenameCitationSSOT` and writes the
-	same content to both files.
+	in the top directory of the repository, `here` reads both files and writes the same content to
+	both. When both files have a field, `here` uses the value in `pathFilenameCitationSSOT`.
 
-	In GitHub Actions, `here` also commits the changed citation files to the GitHub repository, unless
-	`gitAmendFromGitHubAction` is `false` in the table. Everywhere else, `here` changes only the local
-	files, and you make the commit.
+	In GitHub Actions, `here` also commits new and changed citation files to the GitHub repository,
+	unless `gitAmendFromGitHubAction` is `false` in the table or a tag started the workflow.
+	Everywhere else, `here` changes only the local files, and you make the commit.
 
 	Parameters
 	----------
 	pathFilename_pyprojectDOTtoml : str | PathLike[Any] = Path.cwd() / 'pyproject.toml'
 		The `pyproject.toml` file that has the project metadata and the settings. The location of this
 		file does not change the location of the citation files: a relative path to a citation file
-		starts at the current working directory.
+		starts at `pathRepository` in the `[tool.updateCitation]` table, which is the current working
+		directory by default.
 
 	Raises
 	------
@@ -49,9 +51,22 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 	Warns
 	-----
 	UserWarning
-		The existing citation file is not valid YAML, so `here` replaces the whole file. `here` also
-		warns when it cannot get the GitHub release, and then the fields that describe the release
-		keep their values.
+		`here` found something that it cannot use, or could not finish a step. The warning says what
+		happened, and `here` continues.
+
+		In `pyproject.toml`, `here` ignores a value in `[project]` that it cannot use, such as
+		`authors` that is not an array. In `[tool.updateCitation]`, it ignores a name that is not a
+		setting, a setting with a value of the wrong type, and a URL target that it does not support.
+
+		When an existing citation file is not valid YAML, `here` replaces the whole file. When `here`
+		cannot read an existing citation file, it does not change the file. `here` also warns when it
+		cannot keep a person from a citation file, and when it cannot write a citation file.
+
+		When `here` cannot get the GitHub release or an answer from PyPI, the fields from that source
+		keep their values. When `here` ignores a GitHub token because the token has a character that
+		`here` cannot send, it continues without a token. When `here` makes a commit, it warns if it
+		cannot reach GitHub to get the user who is the author, and if it cannot commit the citation
+		files to GitHub.
 
 	Examples
 	--------
@@ -66,32 +81,25 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 	pathFilenameSettingsSSOT: Path = Path(pathFilename_pyprojectDOTtoml or Path.cwd() / filename_pyprojectDOTtomlDEFAULT)
 	truth: SettingsPackage = getSettingsPackage(pathFilenameSettingsSSOT)
 
-	nexusCitation: CitationNexus = CitationNexus()
-
-	nexusCitation = add_pyprojectDOTtoml(nexusCitation, truth)
-
-	if not nexusCitation.title:  # ty: ignore[truthiness-test-of-none-union]
-		message = "Package name is required."
+	packageName = truth.tomlPackageData.get("name")
+	if not isinstance(packageName, str) or not packageName:
+		message: str = "pyprojectDOTtoml is the authoritative source for required Citation File Format field 'title', but it did not provide a value."
 		raise ValueError(message)
 
-	if Path(truth.pathFilenameCitationSSOT).exists():
-		pathFilenameCitationSSOT: Path = truth.pathFilenameCitationSSOT
-	elif Path(truth.pathFilenameCitationDOTcffRepository).exists():
-		pathFilenameCitationSSOT = truth.pathFilenameCitationDOTcffRepository
-	else:
-		truth.pathFilenameCitationSSOT.parent.mkdir(parents=True, exist_ok=True)
-		truth.pathFilenameCitationSSOT.write_text(f"cff-version: {nexusCitation.cffDASHversion}\n")
-		pathFilenameCitationSSOT = truth.pathFilenameCitationSSOT
+	nexusCitation: CitationNexus = CitationNexus()
 
-	nexusCitation = addCitation(nexusCitation, pathFilenameCitationSSOT)
-	nexusCitation = addPyPAMetadata(nexusCitation, truth.tomlPackageData, truth.projectURLTargets)
-	truth = addGitHubSettings(truth)
+	paths = dict.fromkeys((truth.pathFilenameCitationDOTcffRepository, truth.pathFilenameCitationSSOT))
+	destinations: tuple[Path, ...] = tuple(filter(partial(addCitation, nexusCitation), paths))
+	nexusCitation.setInStone("Citation")
+
+	add_pyprojectDOTtoml(nexusCitation, truth)
+	addPyPAMetadata(nexusCitation, truth.tomlPackageData, truth.projectURLTargets)
 	if truth.addGitHubRelease:
-		nexusCitation = addGitHubRelease(nexusCitation, truth)
-	if truth.addPyPIrelease:
-		nexusCitation = addPyPIrelease(nexusCitation)
+		addGitHubRelease(nexusCitation, truth)
+	if truth.addPyPIrelease is not False:
+		addPyPIrelease(nexusCitation, truth)
 
-	writeCitation(nexusCitation, truth.pathFilenameCitationSSOT, truth.pathFilenameCitationDOTcffRepository)
+	written: dict[Path, str] = writeCitation(nexusCitation, *destinations)
 
 	"""# TODO remove the second push
 	TODO figure out the sha paradox
@@ -110,5 +118,5 @@ def here(pathFilename_pyprojectDOTtoml: str | PathLike[Any] | None = None) -> No
 
 	"""
 
-	if truth.gitAmendFromGitHubAction:
-		gittyUpGitAmendGitHub(truth, nexusCitation, truth.pathFilenameCitationSSOT, truth.pathFilenameCitationDOTcffRepository)
+	if written and truth.gitAmendFromGitHubAction:
+		gittyUpGitAmendGitHub(truth, nexusCitation, written)
