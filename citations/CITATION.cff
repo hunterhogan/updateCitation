@@ -13,8 +13,8 @@ cff-version: 1.2.0
 date-released: '2026-12-27'
 identifiers:
   - type: url
-    value: https://github.com/hunterhogan/updateCitation/releases/tag/0.2.7
-    description: The URL for updateCitation 0.2.7.
+    value: https://github.com/hunterhogan/updateCitation/releases/tag/0.3.0
+    description: The URL for updateCitation 0.3.0.
 keywords:
   - academic-software
   - automation
@@ -34,8 +34,10 @@ license: CC-BY-NC-4.0
 message: Cite this software with the metadata in this file.
 repository: https://github.com/hunterhogan/updateCitation.git
 repository-code: 
-  https://github.com/hunterhogan/updateCitation/releases/tag/0.2.7
+  https://github.com/hunterhogan/updateCitation/releases/tag/0.3.0
 title: updateCitation
 type: software
 url: https://github.com/hunterhogan/updateCitation
-version: 0.2.7
+version: 0.3.0
+commit: d4681dd54ccf706af97a2c9155d9f336c9e1c101
+repository-artifact: https://pypi.org/project/updatecitation/0.3.0/
